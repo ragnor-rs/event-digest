@@ -181,16 +181,16 @@ they are not invariants.
                  │                           │
                  │              FORK 2 (model's verdict)
                  │            ┌──────────────┼──────────────┐
-                 │        "N|single"     "N|event"xk     cut off
-                 │            232         134 digests        0
-                 │             │              │              │
-                 │             │        expand 1->k          │
-                 │             │          1,032              │
-                 │             │              │         skip, don't
-                 │             │              │         cache, retry
-                 │             │              │         next run
-                 │             │              │              │
-                 └─────────────┴──────┬───────┴──────────────┘
+                 │       "N|single"     "N|event"xk     cut off
+                 │           232         134 digests        0
+                 │            │              │              │
+                 │            │         expand 1->k         │
+                 │            │          1,032              │
+                 │            │              │          skip, don't
+                 │            │              │         cache, retry
+                 │            │              │         next run
+                 │            │              │              │
+                 └────────────┴───────┬──────┴──────────────┘
                                       │
                            CONVERGE (original order)
                         2,170 + 232 + 1,032 + 0 = 3,434
