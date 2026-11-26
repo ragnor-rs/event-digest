@@ -12,3 +12,6 @@ debug/
 
 # Experiment arm snapshots (scripts/run-arm.sh)
 eval/
+
+# mjolnir values a public repository may not hold (§ 28)
+.claude/mjolnir.private.yaml
