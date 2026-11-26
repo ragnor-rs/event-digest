@@ -1,0 +1,231 @@
+# mjolnir-setup: this project's configuration, written by the setup role
+# edits here are kept -- a later run changes only the keys it is asked to
+roots:
+  code: .
+host:
+  kind: github
+  repo: ragnor-rs/event-digest
+  checks:
+  - workflow: CI
+    mirrors: npm run check
+    triggers: pull_request -> main
+  landing:
+    method: squash
+    delete_branch: host
+  runs:
+    kind: github
+  pull_request_title:
+    reference: '#<number>'
+    repeated: false
+    into:
+    - '*'
+tracker:
+  kind: github-issues
+  policy:
+    forbid_on_item:
+    - credentials
+    - hosting_details
+    - file_paths
+work_item:
+  type:
+    carrier: label
+    label_prefix: 'type:'
+    values:
+    - bug
+    - feature
+    - chore
+  type_branch_prefix:
+    bug: bugfix
+    feature: feature
+    chore: feature
+  estimate:
+    carrier: none
+    absent_reason: Plain issues have no estimate field, and one person builds this for their own use, so nothing is committed to anyone outside the build.
+    revisit_when: A second person takes work from this backlog, or someone outside it asks when an item lands.
+  template:
+    carrier: file
+    dir: .claude/templates
+    by_type:
+      bug: bug.md
+      feature: feature.md
+      chore: feature.md
+    sections:
+      outcome: Outcome
+      acceptance: Acceptance check
+      reproduction: Reproduction
+  due_date:
+    carrier: none
+    absent_reason: A personal tool with no external deadlines; the ordering document is the whole of what this project commits to.
+    revisit_when: Work on it acquires a date somebody outside the build depends on.
+  priority:
+    carrier: none
+    absent_reason: Sequence is held by the ordering document alone; a priority tier beside it would be a second statement of the same order, free to disagree with it.
+    revisit_when: The backlog outgrows one ordered list, or a second person needs to triage it.
+  grouping:
+    carrier: none
+    absent_reason: 'No releases, iterations or milestones: work lands on main and is run from there.'
+    revisit_when: Versions start being cut for anyone other than the author.
+statuses:
+- name: open
+  role: initial
+  writer: procedure
+- name: closed
+  role: terminal
+  writer: automation
+readiness:
+- check: state_is
+  roles:
+  - initial
+  on_fail: flag
+  stop: The issue is already closed.
+- check: no_open_blockers
+  on_fail: flag
+  stop: An issue this one depends on has not landed yet.
+commit:
+  staging:
+    session: all
+    finish: explicit
+    review: explicit
+  trailer: none
+carriers:
+  file: skill
+  gate: skill
+  start: skill
+  implement: skill
+  finish: skill
+  review: skill
+  session: skill
+  load: skill
+  close_out: skill
+language:
+  work_item: en
+  repo: en
+day_log:
+  evidence:
+    chat:
+      kind: none
+    calendars: []
+  destination:
+    kind: none
+branch_model:
+  kind: worktree
+  work_in_shared_checkout: never
+  parallel_trees: true
+  tree_dir: .claude/worktrees/items
+  mechanics: null
+  regenerable:
+  - node_modules
+  - dist
+  exclusive_resources: []
+context:
+  artifacts:
+    carrier: file
+    dir: $TMPDIR/event-digest/artifacts
+    committed: false
+ordering:
+  carrier: command
+  command: python3 ~/Projects/mjolnir/plugins/mjolnir/scripts/close_out.py --queue
+  record:
+    carrier: document
+    document: ordering.md
+done:
+- check: gate_green
+  answered_by: procedure
+  stop: The host's runs are not green for this commit.
+- check: merged
+  answered_by: procedure
+  stop: The change has not landed.
+environment:
+  inherits:
+  - PATH
+  - HOME
+e2e_register:
+  carrier: none
+  absent_reason: 'There is no test suite at all: CI runs formatting, lint and the TypeScript build, against nothing it has to stand up first. So there are no cases for a register to describe.'
+  revisit_when: A case lands that drives the CLI end to end against Telegram or OpenAI.
+executed:
+  carrier: none
+  absent_reason: Nothing the build runs stands a dependency up, so no run of it can skip a case and still report success.
+  revisit_when: A test lands that needs Telegram, OpenAI or a fixture store created for the run.
+checks_local: []
+already_run:
+  never_guard: []
+spend_guard:
+  deny:
+  - command: npm
+    args_match: run (dev|start)
+    reason: 'Runs the pipeline: spends OpenAI tokens and calls Telegram, which can trigger FLOOD_WAIT.'
+  approval: per_invocation
+body_sections: []
+live_guard:
+  session_tools: []
+context_guard:
+  unbounded: []
+  never_bound: []
+  result_limit_chars: 20000
+  sidecar_dir: $TMPDIR/event-digest/sidecar
+  reread: refuse
+session:
+  parts:
+  - tracker
+  - memory
+  - commit
+memory:
+  carrier: derived
+  write_from: main_tree
+people:
+  carrier: none
+  absent_reason: One person holds every role, so a map would state one identity three times and the check that reads one would pass every issue.
+  revisit_when: A second person takes work from this backlog.
+private:
+  carrier: file
+  source: .claude/mjolnir.private.yaml
+  keys:
+  - ordering.record.dir
+loop_exempt:
+  classes:
+  - name: documentation
+    paths:
+    - README.md
+    - CLAUDE.md
+  borderline: ask
+  destination: null
+test_tiers:
+  carrier: none
+  absent_reason: No suite exists beyond format, lint and build, so no tier can report nothing and be read as green.
+  revisit_when: The first test suite lands.
+reversals: []
+deploy: []
+release:
+  carrier: none
+  absent_reason: 'Nothing is published: the tool runs from a checkout of main, and package.json''s version has never been bumped.'
+  revisit_when: The CLI is packaged or distributed to anyone else.
+billing:
+  carrier: none
+  absent_reason: A personal project; nobody is invoiced for work on it.
+  revisit_when: Work on this repository is billed to somebody.
+documents:
+  carrier: list
+  files:
+  - README.md
+  - CLAUDE.md
+  entry_points:
+  - README.md
+  - CLAUDE.md
+  graph:
+  - document: README.md
+    may_name: []
+    derived_from: []
+  - document: CLAUDE.md
+    may_name: []
+    derived_from: []
+  forbidden: []
+  quoted: []
+spec_corpus:
+  carrier: none
+  absent_reason: There is no specification tree; CLAUDE.md documents behaviour as built.
+  revisit_when: Requirements start being written down ahead of the code.
+verify:
+  carrier: none
+  absent_reason: Nothing is deployed through the procedure, so there is no environment serving a commit for a reading to be taken against.
+  revisit_when: A deploy target is stated.
