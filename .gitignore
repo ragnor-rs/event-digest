@@ -15,3 +15,6 @@ eval/
 
 # mjolnir values a public repository may not hold (§ 28)
 .claude/mjolnir.private.yaml
+
+# Claude Code settings are never tracked
+.claude/settings.json
