@@ -56,6 +56,10 @@ export class TelegramClient implements IMessageSource {
     this.session = new StringSession(savedSession);
     this.client = new GramJSClient(this.session, apiId, apiHash, {
       connectionRetries: 5,
+      // WebSocket over 443 instead of raw MTProto on port 80: VPNs and
+      // transparent proxies intercept port 80 and reset non-HTTP traffic
+      // within milliseconds of the connection opening.
+      useWSS: true,
     });
   }
 
