@@ -184,9 +184,7 @@ export async function filterByInterests(
       // Rendered below in the same "✗ Discarded: <link> - <reason>" shape the other
       // steps use. Logging it here instead would omit the link and strand the line
       // next to an unrelated event's discard line.
-      const lowConfDetails = lowConfidenceMatches
-        .map((m) => `${m.interest}(${m.confidence.toFixed(2)})`)
-        .join(', ');
+      const lowConfDetails = lowConfidenceMatches.map((m) => `${m.interest}(${m.confidence.toFixed(2)})`).join(', ');
 
       // Convert to InterestMatch objects
       const interestMatchesWithNames: Array<{ interest: string; confidence: number }> = validMatches.map((m) => ({
