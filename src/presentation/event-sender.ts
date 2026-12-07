@@ -98,6 +98,15 @@ export class EventSender implements IEventReporter {
       batches.push(sortedEvents.slice(i, i + batchSize));
     }
 
+    // Several events can share an origin — a roundup's split-out events do — and
+    // sorting by date scatters them across batches. An origin is recorded only
+    // once all of its events in this run are delivered, so a send that fails
+    // part-way leaves exactly the undelivered events for the next run.
+    const undeliveredByOrigin = new Map<string, number>();
+    for (const id of sortedEvents.flatMap(eventOriginIds)) {
+      undeliveredByOrigin.set(id, (undeliveredByOrigin.get(id) ?? 0) + 1);
+    }
+
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
       const batch = batches[batchIndex];
       const message = this.formatBatchMessage(batch, batchIndex, batches.length);
@@ -110,9 +119,13 @@ export class EventSender implements IEventReporter {
         throw error;
       }
 
-      // Recorded only once the batch is delivered, and batch by batch, so a send
-      // that fails part-way leaves exactly the undelivered events for next run.
-      this.reportedEvents.markReported(recipientId, batch.flatMap(eventOriginIds));
+      const delivered: string[] = [];
+      for (const id of batch.flatMap(eventOriginIds)) {
+        const left = (undeliveredByOrigin.get(id) ?? 1) - 1;
+        undeliveredByOrigin.set(id, left);
+        if (left === 0) delivered.push(id);
+      }
+      this.reportedEvents.markReported(recipientId, delivered);
 
       // Space the batches out so a multi-message digest does not arrive as a
       // burst, which is what Telegram rate-limits on. Skipped after the last
@@ -182,8 +195,8 @@ export class EventSender implements IEventReporter {
 /**
  * The ids an event is known by: the `originId` of its announcement and of every
  * posting step 9 folded into it. Events split out of one roundup post share
- * that post's id, so the post counts as delivered once any of them is; they
- * reach the same run together and go out together.
+ * that post's id, so once its events are delivered the post counts as delivered
+ * and a later re-split cannot bring any of them back.
  */
 function eventOriginIds(event: DigestEvent): string[] {
   return [event.message, ...(event.duplicate_sources ?? [])].map((message) => message.originId);

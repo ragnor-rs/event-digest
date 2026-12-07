@@ -234,6 +234,9 @@ export class TelegramClient implements IMessageSource {
     }
 
     const cacheKey = `${sourceType}:${actualSourceName}:${limit}`;
+    // The chat's numeric id, which neither the config spelling nor a username
+    // change can move; every originId from this source is built on it.
+    const chatId = chatIdOf(entity);
 
     // Get cached messages
     const cachedMessages = this.cache.getCachedMessages(cacheKey) || [];
@@ -263,7 +266,7 @@ export class TelegramClient implements IMessageSource {
             timestamp: new Date(msg.date * 1000),
             content: msg.message,
             link: `https://t.me/${actualSourceName}/${msg.id}`,
-            originId: `https://t.me/${actualSourceName}/${msg.id}`,
+            originId: postOriginId(chatId, msg.id),
           });
         }
       }
@@ -294,14 +297,18 @@ export class TelegramClient implements IMessageSource {
       // Stamped after the cache write, not before: the source label is context
       // for this run, not message content, so a renamed channel needs no cache
       // invalidation and entries cached before the field existed still get one.
-      return finalMessages.map((message) => ({ ...message, source: sourceLabel, originId: originIdOf(message) }));
+      return finalMessages.map((message) => ({
+        ...message,
+        source: sourceLabel,
+        originId: originIdOf(chatId, message),
+      }));
     } catch (error) {
       this.logger.error(`Error fetching from ${sourceType} ${sourceName}`, error);
 
       // If we have cached messages, return them with a warning
       if (cachedMessages.length > 0) {
         this.logger.log(`  Returning ${cachedMessages.length} cached messages due to fetch error`);
-        return cachedMessages.slice(-limit).map((message) => ({ ...message, originId: originIdOf(message) }));
+        return cachedMessages.slice(-limit).map((message) => ({ ...message, originId: originIdOf(chatId, message) }));
       }
 
       // If no cached messages and fetch failed, throw error
@@ -429,13 +436,30 @@ export class TelegramClient implements IMessageSource {
   }
 }
 
+/** The numeric id of a resolved chat, whichever form the resolver returned. */
+function chatIdOf(entity: Api.TypeEntityLike): string {
+  if (entity instanceof Api.InputPeerChannel) return entity.channelId.toString();
+  const id = (entity as { id?: { toString(): string } }).id;
+  if (!id) throw new Error('Resolved Telegram entity carries no id');
+  return id.toString();
+}
+
 /**
- * A Telegram message's origin id is its post URL. Messages cached before the
- * field existed carry no `originId`; their `link` is that same URL, since
- * nothing rewrites a link before the cache write.
+ * A Telegram post's origin id: its permanent `t.me/c/` URL, built on the chat's
+ * numeric id rather than a username, so it survives a renamed channel and any
+ * respelling of the config entry.
  */
-function originIdOf(message: SourceMessage): string {
-  return message.originId ?? message.link;
+function postOriginId(chatId: string, messageId: number): string {
+  return `https://t.me/c/${chatId}/${messageId}`;
+}
+
+/**
+ * Derived on the way out rather than trusted from the cache, so messages cached
+ * before the field existed get one too. The message id is the last segment of
+ * the link, which is how the fetch already reads it for `minId`.
+ */
+function originIdOf(chatId: string, message: SourceMessage): string {
+  return postOriginId(chatId, parseInt(message.link.split('/').pop() || '0'));
 }
 
 /** A recipient as Telegram resolves it: trimmed, without a leading "@". */
