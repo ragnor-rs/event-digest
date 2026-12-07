@@ -47,7 +47,11 @@ export class ReportedEventsStore implements IReportedEvents {
   }
 }
 
-/** Telegram usernames are case-insensitive, so "@Me" and "@me" are one recipient. */
+/**
+ * One key per chat the sender would reach: Telegram usernames are
+ * case-insensitive, and `TelegramClient.sendMessage` drops a leading "@", so
+ * "@Me", "@me" and "me" are one recipient.
+ */
 function recipientKey(recipient: string): string {
-  return recipient.trim().toLowerCase();
+  return recipient.trim().replace(/^@/, '').toLowerCase();
 }

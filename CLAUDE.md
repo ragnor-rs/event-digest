@@ -395,7 +395,7 @@ Cache is stored in `.cache/` directory with separate files per cache store:
 - `.cache/matching_interests.json`: Interest matching results (step 8, includes interests hash)
 - `.cache/events.json`: Final event objects (step 10, includes interests hash)
 - `.cache/resolved_entities.json`: Resolved Telegram channel entities, owned by `data/entity-cache.ts` (not part of the `Cache` class)
-- `.cache/reported_events.json`: Events already delivered, per recipient, owned by `data/reported-events-store.ts` (not part of the `Cache` class). Maps each `sendEventsRecipient` (trimmed, lowercased) to the post links delivered to it. Not a cache but state — deleting it makes every event in the fetched message window look undelivered, and the next run sends them all again
+- `.cache/reported_events.json`: Events already delivered, per recipient, owned by `data/reported-events-store.ts` (not part of the `Cache` class). Maps each `sendEventsRecipient` (trimmed, leading `@` dropped, lowercased — one key per chat the sender reaches) to the post links delivered to it. A step 3 fragment is recorded under `<parent>#<n>`, and `<n>` is its position in the model's reply, so the key names the same event only while that post's `digest_splits` entry stands: clearing `digest_splits` or changing step 3's prompt or effort re-splits it, and a renumbered split can resend a fragment or mistake a new one for one already sent. Not a cache but state — deleting it makes every event in the fetched message window look undelivered, and the next run sends them all again
 - `.cache/source_yield_history.json`: Per-source yield observations, owned by `scripts/discover-sources.ts prune`. Not a cache but state — it is the accumulated evidence that a source is dead, and deleting it resets every source's history to nothing, which is indistinguishable from every source being healthy
 
 **Clearing the cache:** delete only the seven GPT stores (`digest_splits`, `messages`, `event_type_classification`, `scheduled_events`, `event_locations`, `matching_interests`, `events`). Keep `telegram_messages.json` — re-fetching all sources is slow and risks Telegram FLOOD_WAIT. Keep `resolved_entities.json` — deleting it re-resolves every channel and triggers the ResolveUsername flood it was added to prevent. Keep `source_yield_history.json` — it is prune evidence, not a cache. Keep `reported_events.json` — it is the record of what each recipient has already been sent.
@@ -459,7 +459,7 @@ When working with specific functionality, refer to these files:
 - **Add new configuration options**: Start with `config/types.ts`, then `config/defaults.ts`, then `config/validator.ts`, then `config/args-parser.ts`
 - **Modify GPT prompts**: `config/defaults.ts` (single source of truth)
 - **Add new entity fields**: Relevant file in `domain/entities/`
-- **Add new domain interfaces**: `domain/interfaces/` (IAIClient, ICache, IMessageSource)
+- **Add new domain interfaces**: `domain/interfaces/` (IAIClient, ICache, IMessageSource, IReportedEvents)
 - **Change caching logic**: `data/cache.ts` (implements ICache)
 - **Modify Telegram fetching**: `data/telegram-client.ts` (implements IMessageSource)
 - **Update OpenAI integration**: `data/openai-client.ts` (implements IAIClient)
