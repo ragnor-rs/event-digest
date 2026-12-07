@@ -4,7 +4,7 @@ dotenv.config();
 
 import { EventPipeline } from './application';
 import { parseArgs, getStepReasoningEffort } from './config';
-import { OpenAIClient, Cache, TelegramClient, GPT_MODEL } from './data';
+import { OpenAIClient, Cache, TelegramClient, GPT_MODEL, ReportedEventsStore } from './data';
 import { EventPrinter, EventSender, IEventReporter } from './presentation';
 import { Logger, DebugWriter } from './shared';
 
@@ -82,7 +82,7 @@ async function main() {
 
     // Create appropriate event reporter based on configuration
     const eventReporter: IEventReporter = config.sendEventsRecipient
-      ? new EventSender(config, messageSource, logger)
+      ? new EventSender(config, messageSource, new ReportedEventsStore(), logger)
       : new EventPrinter();
 
     // Report events using the configured reporter
