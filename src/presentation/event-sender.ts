@@ -3,7 +3,7 @@ import { IEventReporter } from './event-reporter.interface';
 import { escapeHtml } from './html-escape';
 import { Config } from '../config/types';
 import { DigestEvent, formatLocation, postLink } from '../domain/entities';
-import { IMessageSource } from '../domain/interfaces';
+import { IMessageSource, IReportedEvents } from '../domain/interfaces';
 import { delay, Logger, RATE_LIMIT_DELAY } from '../shared';
 import { formatEventDateTime } from '../shared/date-utils';
 
@@ -14,6 +14,7 @@ export class EventSender implements IEventReporter {
   constructor(
     private config: Config,
     private messageSource: IMessageSource,
+    private reportedEvents: IReportedEvents,
     private logger: Logger
   ) {}
 
@@ -59,12 +60,34 @@ export class EventSender implements IEventReporter {
       this.logger.log(`Filtered out ${events.length - validEvents.length} invalid event(s)`);
     }
 
+    const recipient = this.config.sendEventsRecipient;
+
+    // Leave out what this recipient already received. Such an event's links are
+    // recorded again here, because it may have come back folded together with a
+    // new posting of itself; recording that posting keeps it from surfacing on
+    // its own once the original falls out of the fetched message window.
+    const newEvents = validEvents.filter((event) => {
+      const links = eventLinks(event);
+      if (!this.reportedEvents.isReported(recipient, links)) return true;
+      this.reportedEvents.markReported(recipient, links);
+      return false;
+    });
+
+    if (newEvents.length < validEvents.length) {
+      this.logger.log(`Skipped ${validEvents.length - newEvents.length} event(s) already sent to ${recipient}`);
+    }
+
+    if (newEvents.length === 0) {
+      this.logger.log('No new events to send.');
+      return;
+    }
+
     // Sort events by date in chronological order
-    const sortedEvents = validEvents.sort((a, b) => {
+    const sortedEvents = newEvents.sort((a, b) => {
       return a.start_datetime!.getTime() - b.start_datetime!.getTime();
     });
 
-    this.logger.log(`Sending ${sortedEvents.length} events to ${this.config.sendEventsRecipient}...`);
+    this.logger.log(`Sending ${sortedEvents.length} events to ${recipient}...`);
 
     // Process events in batches
     const batchSize = this.config.sendEventsBatchSize;
@@ -79,12 +102,16 @@ export class EventSender implements IEventReporter {
       const message = this.formatBatchMessage(batch, batchIndex, batches.length);
 
       try {
-        await this.messageSource.sendMessage(this.config.sendEventsRecipient, message);
+        await this.messageSource.sendMessage(recipient, message);
         this.logger.log(`Sent batch ${batchIndex + 1}/${batches.length} (${batch.length} events)`);
       } catch (error) {
         this.logger.error(`Failed to send batch ${batchIndex + 1}/${batches.length}`, error);
         throw error;
       }
+
+      // Recorded only once the batch is delivered, and batch by batch, so a send
+      // that fails part-way leaves exactly the undelivered events for next run.
+      this.reportedEvents.markReported(recipient, batch.flatMap(eventLinks));
 
       // Space the batches out so a multi-message digest does not arrive as a
       // burst, which is what Telegram rate-limits on. Skipped after the last
@@ -149,4 +176,13 @@ export class EventSender implements IEventReporter {
 
     return header + eventTexts.join('\n\n');
   }
+}
+
+/**
+ * The posts an event is identified by: its announcement and every posting step 9
+ * folded into it. Raw links, digest-fragment suffix included, since two events
+ * split out of one roundup post are different events.
+ */
+function eventLinks(event: DigestEvent): string[] {
+  return [event.message.link, ...(event.duplicate_sources ?? []).map((source) => source.link)];
 }
