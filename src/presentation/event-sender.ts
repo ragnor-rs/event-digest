@@ -61,15 +61,16 @@ export class EventSender implements IEventReporter {
     }
 
     const recipient = this.config.sendEventsRecipient;
+    const recipientId = this.messageSource.recipientId(recipient);
 
-    // Leave out what this recipient already received. Such an event's links are
+    // Leave out what this recipient already received. Such an event's ids are
     // recorded again here, because it may have come back folded together with a
     // new posting of itself; recording that posting keeps it from surfacing on
     // its own once the original falls out of the fetched message window.
     const newEvents = validEvents.filter((event) => {
-      const links = eventLinks(event);
-      if (!this.reportedEvents.isReported(recipient, links)) return true;
-      this.reportedEvents.markReported(recipient, links);
+      const ids = eventOriginIds(event);
+      if (!this.reportedEvents.isReported(recipientId, ids)) return true;
+      this.reportedEvents.markReported(recipientId, ids);
       return false;
     });
 
@@ -97,6 +98,15 @@ export class EventSender implements IEventReporter {
       batches.push(sortedEvents.slice(i, i + batchSize));
     }
 
+    // Several events can share an origin — a roundup's split-out events do — and
+    // sorting by date scatters them across batches. An origin is recorded only
+    // once all of its events in this run are delivered, so a send that fails
+    // part-way leaves exactly the undelivered events for the next run.
+    const undeliveredByOrigin = new Map<string, number>();
+    for (const id of sortedEvents.flatMap(eventOriginIds)) {
+      undeliveredByOrigin.set(id, (undeliveredByOrigin.get(id) ?? 0) + 1);
+    }
+
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
       const batch = batches[batchIndex];
       const message = this.formatBatchMessage(batch, batchIndex, batches.length);
@@ -109,9 +119,13 @@ export class EventSender implements IEventReporter {
         throw error;
       }
 
-      // Recorded only once the batch is delivered, and batch by batch, so a send
-      // that fails part-way leaves exactly the undelivered events for next run.
-      this.reportedEvents.markReported(recipient, batch.flatMap(eventLinks));
+      const delivered: string[] = [];
+      for (const id of batch.flatMap(eventOriginIds)) {
+        const left = (undeliveredByOrigin.get(id) ?? 1) - 1;
+        undeliveredByOrigin.set(id, left);
+        if (left === 0) delivered.push(id);
+      }
+      this.reportedEvents.markReported(recipientId, delivered);
 
       // Space the batches out so a multi-message digest does not arrive as a
       // burst, which is what Telegram rate-limits on. Skipped after the last
@@ -179,12 +193,11 @@ export class EventSender implements IEventReporter {
 }
 
 /**
- * The posts an event is identified by: its announcement and every posting step 9
- * folded into it. Raw links, digest-fragment suffix included, since two events
- * split out of one roundup post are different events. A fragment's `#<n>` is its
- * position in step 3's reply, so it names the same event only while that
- * post's `digest_splits` entry stands; a re-split may renumber it.
+ * The ids an event is known by: the `originId` of its announcement and of every
+ * posting step 9 folded into it. Events split out of one roundup post share
+ * that post's id, so once its events are delivered the post counts as delivered
+ * and a later re-split cannot bring any of them back.
  */
-function eventLinks(event: DigestEvent): string[] {
-  return [event.message.link, ...(event.duplicate_sources ?? []).map((source) => source.link)];
+function eventOriginIds(event: DigestEvent): string[] {
+  return [event.message, ...(event.duplicate_sources ?? [])].map((message) => message.originId);
 }

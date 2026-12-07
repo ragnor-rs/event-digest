@@ -3,6 +3,17 @@ export interface SourceMessage {
   content: string;
   link: string;
   /**
+   * The source's own identifier for the post this message came from, assigned by
+   * the message source (a post URL, say) and opaque to everything after it. It is
+   * what identifies an event across runs — the delivered-events record is keyed
+   * on it — so every source must make it stable and unique across all sources.
+   *
+   * Unlike `link`, it is never rewritten inside the pipeline: a step 3 fragment
+   * gets a link of its own to key the caches apart, but inherits its parent's
+   * `originId`, since it was announced by that post.
+   */
+  originId: string;
+  /**
    * The channel or group this came from, as Telegram titles it ("АФИША ТБИЛИСИ
    * ДОСУГ", "Ночной Тбилиси / Night Tbilisi"), falling back to the config entry.
    *
