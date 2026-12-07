@@ -38,6 +38,13 @@ export interface IMessageSource {
   sendMessage(recipient: string, message: string): Promise<void>;
 
   /**
+   * A stable id for a recipient: every spelling of a recipient that
+   * `sendMessage` would deliver to the same place maps to one id. What counts as
+   * the same place is the source's own rule, so callers never parse a recipient.
+   */
+  recipientId(recipient: string): string;
+
+  /**
    * Disconnect from the message source
    */
   disconnect(): Promise<void>;

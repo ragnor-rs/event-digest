@@ -263,6 +263,7 @@ export class TelegramClient implements IMessageSource {
             timestamp: new Date(msg.date * 1000),
             content: msg.message,
             link: `https://t.me/${actualSourceName}/${msg.id}`,
+            originId: `https://t.me/${actualSourceName}/${msg.id}`,
           });
         }
       }
@@ -293,14 +294,14 @@ export class TelegramClient implements IMessageSource {
       // Stamped after the cache write, not before: the source label is context
       // for this run, not message content, so a renamed channel needs no cache
       // invalidation and entries cached before the field existed still get one.
-      return finalMessages.map((message) => ({ ...message, source: sourceLabel }));
+      return finalMessages.map((message) => ({ ...message, source: sourceLabel, originId: originIdOf(message) }));
     } catch (error) {
       this.logger.error(`Error fetching from ${sourceType} ${sourceName}`, error);
 
       // If we have cached messages, return them with a warning
       if (cachedMessages.length > 0) {
         this.logger.log(`  Returning ${cachedMessages.length} cached messages due to fetch error`);
-        return cachedMessages.slice(-limit);
+        return cachedMessages.slice(-limit).map((message) => ({ ...message, originId: originIdOf(message) }));
       }
 
       // If no cached messages and fetch failed, throw error
@@ -359,10 +360,17 @@ export class TelegramClient implements IMessageSource {
     }
   }
 
+  /**
+   * Telegram resolves a username case-insensitively and with or without its
+   * leading "@", so "@Me", "@me" and "me" are one recipient.
+   */
+  recipientId(recipient: string): string {
+    return bareRecipient(recipient).toLowerCase();
+  }
+
   async sendMessage(recipient: string, message: string): Promise<void> {
     try {
-      // Remove leading @ if present (Telegram API doesn't require it)
-      const cleanRecipient = recipient.startsWith('@') ? recipient.slice(1) : recipient;
+      const cleanRecipient = bareRecipient(recipient);
 
       // Direct resolve — sendMessage runs once per recipient; the persistent
       // entity cache is only needed for the channel-fetch burst.
@@ -419,4 +427,18 @@ export class TelegramClient implements IMessageSource {
       this.logger.log('Disconnection completed');
     }
   }
+}
+
+/**
+ * A Telegram message's origin id is its post URL. Messages cached before the
+ * field existed carry no `originId`; their `link` is that same URL, since
+ * nothing rewrites a link before the cache write.
+ */
+function originIdOf(message: SourceMessage): string {
+  return message.originId ?? message.link;
+}
+
+/** A recipient as Telegram resolves it: trimmed, without a leading "@". */
+function bareRecipient(recipient: string): string {
+  return recipient.trim().replace(/^@/, '');
 }

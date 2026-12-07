@@ -94,6 +94,7 @@ function toFragments(parent: SourceMessage, texts: string[]): SourceMessage[] {
     timestamp: parent.timestamp,
     content,
     link: fragmentLink(parent.link, idx),
+    originId: parent.originId,
     source: parent.source,
   }));
 }

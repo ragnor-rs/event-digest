@@ -61,15 +61,16 @@ export class EventSender implements IEventReporter {
     }
 
     const recipient = this.config.sendEventsRecipient;
+    const recipientId = this.messageSource.recipientId(recipient);
 
-    // Leave out what this recipient already received. Such an event's links are
+    // Leave out what this recipient already received. Such an event's ids are
     // recorded again here, because it may have come back folded together with a
     // new posting of itself; recording that posting keeps it from surfacing on
     // its own once the original falls out of the fetched message window.
     const newEvents = validEvents.filter((event) => {
-      const links = eventLinks(event);
-      if (!this.reportedEvents.isReported(recipient, links)) return true;
-      this.reportedEvents.markReported(recipient, links);
+      const ids = eventOriginIds(event);
+      if (!this.reportedEvents.isReported(recipientId, ids)) return true;
+      this.reportedEvents.markReported(recipientId, ids);
       return false;
     });
 
@@ -111,7 +112,7 @@ export class EventSender implements IEventReporter {
 
       // Recorded only once the batch is delivered, and batch by batch, so a send
       // that fails part-way leaves exactly the undelivered events for next run.
-      this.reportedEvents.markReported(recipient, batch.flatMap(eventLinks));
+      this.reportedEvents.markReported(recipientId, batch.flatMap(eventOriginIds));
 
       // Space the batches out so a multi-message digest does not arrive as a
       // burst, which is what Telegram rate-limits on. Skipped after the last
@@ -179,12 +180,11 @@ export class EventSender implements IEventReporter {
 }
 
 /**
- * The posts an event is identified by: its announcement and every posting step 9
- * folded into it. Raw links, digest-fragment suffix included, since two events
- * split out of one roundup post are different events. A fragment's `#<n>` is its
- * position in step 3's reply, so it names the same event only while that
- * post's `digest_splits` entry stands; a re-split may renumber it.
+ * The ids an event is known by: the `originId` of its announcement and of every
+ * posting step 9 folded into it. Events split out of one roundup post share
+ * that post's id, so the post counts as delivered once any of them is; they
+ * reach the same run together and go out together.
  */
-function eventLinks(event: DigestEvent): string[] {
-  return [event.message.link, ...(event.duplicate_sources ?? []).map((source) => source.link)];
+function eventOriginIds(event: DigestEvent): string[] {
+  return [event.message, ...(event.duplicate_sources ?? [])].map((message) => message.originId);
 }
