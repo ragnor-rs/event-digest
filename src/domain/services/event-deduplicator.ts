@@ -104,7 +104,10 @@ const NEAR_IDENTICAL_CONTAINMENT = 0.9;
  * minute alone is worthless: on the 2026-10-01 run it would have merged 15
  * unrelated pairs. With this much text agreement as corroboration it merged 2
  * real pairs and nothing else. The lower of those two sat at 0.40 and no
- * non-duplicate at the same minute reached this bar.
+ * non-duplicate at the same minute on that run reached this bar. It is not a
+ * bar for every source: digest fragments written in one aggregator's template
+ * share most of their tokens and clear it while naming different events, which
+ * the dedup eval measures as false merges.
  */
 const SAME_TIME_CONTAINMENT = 0.35;
 

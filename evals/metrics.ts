@@ -16,13 +16,13 @@ export interface Metric {
 }
 
 /**
- * The share `hits / total`. An empty denominator counts as fully met: a metric
- * over nothing has nothing to get wrong, and the eval's other metric is what
- * catches the degenerate case (merging nothing scores no precision pairs, and
- * zero recall).
+ * A size the data set must keep, so that a set shrunk by a later edit fails
+ * rather than producing a confident figure over too few examples.
  */
-export function ratio(metric: Pick<Metric, 'hits' | 'total'>): number {
-  return metric.total === 0 ? 1 : metric.hits / metric.total;
+export interface Minimum {
+  name: string;
+  actual: number;
+  minimum: number;
 }
 
 /** Loads a labelled data set kept beside the evals. */
@@ -31,24 +31,51 @@ export function loadCases<T>(file: string): T {
 }
 
 /**
- * Prints every metric of one eval and then fails if any is under its floor.
+ * The share `hits / total`, or undefined where there is nothing to divide by.
  *
- * All metrics are printed before any assertion, so a run that fails on one still
+ * Undefined fails the floor: a metric over nothing measured nothing, and
+ * scoring it as met would let an emptied data set pass.
+ */
+export function ratio(metric: Pick<Metric, 'hits' | 'total'>): number | undefined {
+  return metric.total === 0 ? undefined : metric.hits / metric.total;
+}
+
+function meetsFloor(metric: Metric): boolean {
+  const value = ratio(metric);
+  return value !== undefined && value >= metric.floor;
+}
+
+/**
+ * Prints every metric and size of one eval, then fails if any metric is under
+ * its floor or measured nothing, or any size is under its minimum.
+ *
+ * Everything is printed before any assertion, so a run that fails on one still
  * shows the rest.
  */
-export function report(evalName: string, examples: number, metrics: Metric[]): void {
+export function report(evalName: string, examples: number, metrics: Metric[], minimums: Minimum[] = []): void {
   console.log(`\n${evalName} — ${examples} labelled examples`);
   for (const metric of metrics) {
     const value = ratio(metric);
-    const verdict = value >= metric.floor ? 'ok' : 'BELOW FLOOR';
+    const shown = value === undefined ? 'n/a' : value.toFixed(3);
+    const verdict = meetsFloor(metric) ? 'ok' : value === undefined ? 'MEASURED NOTHING' : 'BELOW FLOOR';
     console.log(
-      `  ${metric.name}: ${value.toFixed(3)} (${metric.hits}/${metric.total}), floor ${metric.floor.toFixed(2)} — ${verdict}`
+      `  ${metric.name}: ${shown} (${metric.hits}/${metric.total}), floor ${metric.floor.toFixed(2)} — ${verdict}`
     );
+  }
+  for (const size of minimums) {
+    const verdict = size.actual >= size.minimum ? 'ok' : 'TOO FEW';
+    console.log(`  ${size.name}: ${size.actual}, minimum ${size.minimum} — ${verdict}`);
   }
   for (const metric of metrics) {
     assert.ok(
-      ratio(metric) >= metric.floor,
-      `${evalName}: ${metric.name} ${ratio(metric).toFixed(3)} is below its floor ${metric.floor}`
+      meetsFloor(metric),
+      `${evalName}: ${metric.name} ${ratio(metric)?.toFixed(3) ?? 'measured nothing'} is below its floor ${metric.floor}`
+    );
+  }
+  for (const size of minimums) {
+    assert.ok(
+      size.actual >= size.minimum,
+      `${evalName}: ${size.name} ${size.actual} is under its minimum ${size.minimum}`
     );
   }
 }

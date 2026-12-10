@@ -34,7 +34,10 @@ test('event-cue filter keeps the posts that announce events', () => {
   const announcements = cases.filter((c) => c.announces);
   const passed = announcements.filter((c) => hasEventCue(c.content, config));
 
-  report('Event-cue filter', cases.length, [
-    { name: 'recall', hits: passed.length, total: announcements.length, floor: RECALL_FLOOR },
-  ]);
+  report(
+    'Event-cue filter',
+    cases.length,
+    [{ name: 'recall', hits: passed.length, total: announcements.length, floor: RECALL_FLOOR }],
+    [{ name: 'labelled examples', actual: cases.length, minimum: 100 }]
+  );
 });

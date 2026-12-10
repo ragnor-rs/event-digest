@@ -63,11 +63,10 @@ function toDigestEvent(event: DedupEvent): DigestEvent {
 
 /**
  * Measured at 0.587 precision and 0.725 recall when the set was labelled. The
- * low precision is real: two digest fragments in one aggregator's template
- * ("24 октября 2026, 08:30 — <name>. Tbilisi. 140 GEL") share most of their
- * tokens, so the same-minute rule merges unrelated events. The floors sit just
- * under the measured figures so that the eval guards against a loss today and a
- * fix shows as a rise.
+ * low precision is real — the same-minute rule merges unrelated digest
+ * fragments, for the reason stated at SAME_TIME_CONTAINMENT in the deduplicator.
+ * The floors sit just under the measured figures so that the eval guards
+ * against a loss today and a fix shows as a rise.
  */
 const PRECISION_FLOOR = 0.55;
 const RECALL_FLOOR = 0.7;
@@ -83,8 +82,25 @@ test('deduplication merges the same event and nothing else', async () => {
   const gold = pairs(cases.duplicateClusters);
   const correct = [...predicted].filter((pair) => gold.has(pair)).length;
 
-  report('Deduplication (pairwise)', cases.events.length, [
-    { name: 'precision', hits: correct, total: predicted.size, floor: PRECISION_FLOOR },
-    { name: 'recall', hits: correct, total: gold.size, floor: RECALL_FLOOR },
-  ]);
+  // Same local calendar day, which is the only scope step 9 compares within.
+  const byDay = new Map<string, string[]>();
+  for (const event of cases.events) {
+    const day = new Date(event.start).toDateString();
+    byDay.set(day, [...(byDay.get(day) ?? []), event.link]);
+  }
+  const sameDayPairs = pairs([...byDay.values()]);
+  const nonDuplicateSameDay = [...sameDayPairs].filter((pair) => !gold.has(pair)).length;
+
+  report(
+    'Deduplication (pairwise)',
+    cases.events.length,
+    [
+      { name: 'precision', hits: correct, total: predicted.size, floor: PRECISION_FLOOR },
+      { name: 'recall', hits: correct, total: gold.size, floor: RECALL_FLOOR },
+    ],
+    [
+      { name: 'hand-checked duplicate clusters', actual: cases.duplicateClusters.length, minimum: 8 },
+      { name: 'non-duplicate same-day pairs', actual: nonDuplicateSameDay, minimum: 20 },
+    ]
+  );
 });

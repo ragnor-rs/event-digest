@@ -37,8 +37,13 @@ test('digest gate offers roundup posts to the splitter', () => {
   const digests = cases.filter((c) => c.digest);
   const admittedDigests = admitted.filter((c) => c.digest);
 
-  report('Digest candidate gate', cases.length, [
-    { name: 'precision', hits: admittedDigests.length, total: admitted.length, floor: PRECISION_FLOOR },
-    { name: 'recall', hits: admittedDigests.length, total: digests.length, floor: RECALL_FLOOR },
-  ]);
+  report(
+    'Digest candidate gate',
+    cases.length,
+    [
+      { name: 'precision', hits: admittedDigests.length, total: admitted.length, floor: PRECISION_FLOOR },
+      { name: 'recall', hits: admittedDigests.length, total: digests.length, floor: RECALL_FLOOR },
+    ],
+    [{ name: 'labelled examples', actual: cases.length, minimum: 100 }]
+  );
 });
