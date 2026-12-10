@@ -9,7 +9,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run build    # Compile TypeScript to dist/
 npm run start    # Run compiled version
 npm run dev      # Run with ts-node for development
+npm test         # Quality evals for the steps that make no GPT calls
+npm run check    # Format, lint, build and evals — what CI runs on a pull request
 ```
+
+**Quality evals** (`evals/`): steps 2, 3's candidate gate and 9 are scored against labelled examples on every `npm test`, at no API cost and with no credentials. Each eval prints its metrics with the number of examples behind them, and fails when a metric drops below the floor declared beside it in its test file. The floors sit just under what was measured when the set was labelled, so they catch a loss; a change that improves a step should raise its floor in the same pull request. The data sets in `evals/data/` hold **only public-channel text** (from sources in `channelsToParse` with a public handle) because they are committed — never add a post from a group or a `c/<id>` channel. The run pins `TZ=Asia/Tbilisi`, since step 9 groups events by local calendar day.
+- `cue-filter.json`: posts labelled by whether they announce an event; metric is recall. Most announcements it misses write numeric dates ("17.11", "23.12 16:00"), which no cue covers
+- `digest-gate.json`: posts that passed step 2, labelled by whether they list two or more events; metrics are the gate's precision and recall. A two-event programme can never reach `MIN_DIGEST_SIGNALS`, so those are its misses by design
+- `dedup.json`: every dated channel event of four days as step 9 receives it, with every duplicate cluster checked by hand across each whole day; metrics are pairwise merge precision and recall. Its precision is low for a measured reason: fragments written in one aggregator's template ("24 октября 2026, 08:30 — <name>. Tbilisi. 140 GEL") share most of their tokens, so the same-minute rule merges unrelated events
 
 **Example Usage:**
 

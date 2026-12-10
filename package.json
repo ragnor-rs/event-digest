@@ -7,11 +7,12 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
-    "lint": "eslint src/**/*.ts",
-    "lint:fix": "eslint src/**/*.ts --fix",
-    "format": "prettier --write \"src/**/*.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\"",
-    "check": "npm run format:check && npm run lint && npm run build"
+    "lint": "eslint src/**/*.ts evals/**/*.ts",
+    "lint:fix": "eslint src/**/*.ts evals/**/*.ts --fix",
+    "format": "prettier --write \"src/**/*.ts\" \"evals/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"evals/**/*.ts\"",
+    "check": "npm run format:check && npm run lint && npm run build && npm test",
+    "test": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json node --require ts-node/register --test --test-reporter=spec evals/*.test.ts"
   },
   "dependencies": {
     "@types/js-yaml": "^4.0.9",
