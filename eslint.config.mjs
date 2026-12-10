@@ -9,11 +9,11 @@ export default [
     ignores: ['dist/**', 'node_modules/**', '*.js'],
   },
   {
-    files: ['src/**/*.ts'],
+    files: ['src/**/*.ts', 'evals/**/*.ts'],
     languageOptions: {
       parser: tsParser,
       parserOptions: {
-        project: './tsconfig.json',
+        project: ['./tsconfig.json', './evals/tsconfig.json'],
         ecmaVersion: 2022,
         sourceType: 'module',
       },

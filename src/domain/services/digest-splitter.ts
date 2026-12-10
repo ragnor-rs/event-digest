@@ -77,7 +77,7 @@ function distinctMatches(content: string, pattern: RegExp): number {
  * neither times nor dates nor venues per entry. Those stay discarded at
  * detection, exactly as before this step existed.
  */
-function looksLikeDigest(message: SourceMessage): boolean {
+export function looksLikeDigest(message: SourceMessage): boolean {
   const content = message.content;
   const signals = [
     distinctMatches(content, CLOCK_TIME),

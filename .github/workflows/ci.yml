@@ -6,7 +6,7 @@ on:
 
 jobs:
   quality-checks:
-    name: Format, Lint & Build
+    name: Format, Lint, Build & Evals
     runs-on: ubuntu-latest
 
     strategy:
@@ -35,6 +35,10 @@ jobs:
       - name: Build TypeScript
         run: npm run build
 
+      - name: Measure pipeline quality (evals)
+        id: evals
+        run: npm test
+
       - name: Build summary
         if: always()
         run: |
@@ -43,3 +47,8 @@ jobs:
           echo "✅ Code formatting verified with Prettier" >> $GITHUB_STEP_SUMMARY
           echo "✅ Code linting passed with ESLint (0 errors)" >> $GITHUB_STEP_SUMMARY
           echo "✅ TypeScript compilation successful" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.evals.outcome }}" = "success" ]; then
+            echo "✅ Quality evals at or above their floors" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ Quality evals did not pass (outcome: ${{ steps.evals.outcome }})" >> $GITHUB_STEP_SUMMARY
+          fi
