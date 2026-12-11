@@ -345,13 +345,24 @@ function processExtractedDateTime(
   }
 }
 
+/**
+ * Step 6: extracts each event's start and keeps the events that fall in the
+ * user's timeslots.
+ *
+ * `today` is what the prompt names as the current date, against which the model
+ * resolves a relative date ("tomorrow at 19:00"). It is the run's own date in
+ * the pipeline; the schedule eval passes the date each fixture was taken, so a
+ * fixture's label stays correct however long after its capture the eval runs.
+ * Whether an event is already past is still judged against the real clock.
+ */
 export async function filterBySchedule(
   events: DigestEvent[],
   config: Config,
   aiClient: IAIClient,
   cache: ICache,
   debugEntries: DebugScheduleFilteringEntry[],
-  logger: Logger
+  logger: Logger,
+  today: Date = new Date()
 ): Promise<DigestEvent[]> {
   if (events.length === 0) {
     logger.log(`  No input on this step`);
@@ -423,7 +434,7 @@ export async function filterBySchedule(
       .join('\n\n');
 
     const prompt = config
-      .scheduleExtractionPrompt!.replace('{{TODAY_DATE}}', new Date().toDateString())
+      .scheduleExtractionPrompt!.replace('{{TODAY_DATE}}', today.toDateString())
       .replace('{{MESSAGES}}', messagesText);
 
     const result = await aiClient.call(prompt, {

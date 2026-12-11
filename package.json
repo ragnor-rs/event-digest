@@ -14,7 +14,11 @@
     "check": "npm run format:check && npm run lint && npm run build && tsc -p evals/tsconfig.json && npm test",
     "test": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json node --require ts-node/register --test --test-reporter=spec evals/*.test.ts",
     "eval:detection": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/event-detection.ts",
-    "eval:detection:seed": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-event-detection.ts"
+    "eval:detection:seed": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-event-detection.ts",
+    "eval:schedule": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/schedule-extraction.ts",
+    "eval:schedule:seed": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-schedule-extraction.ts",
+    "eval:location": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/location-matching.ts",
+    "eval:location:seed": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-location-matching.ts"
   },
   "dependencies": {
     "@types/js-yaml": "^4.0.9",
