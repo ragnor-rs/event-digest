@@ -16,6 +16,14 @@ npm run check    # Format, lint, build and evals — what CI runs on a pull requ
 **Quality evals** (`evals/`): steps 2, 3's candidate gate and 9 are scored against labelled examples on every `npm test`, at no API cost and with no credentials. Each eval prints its metrics with the number of examples behind them, and fails when a metric drops below the floor declared beside it in its test file. The floors sit just under what was measured when the set was labelled, so they catch a loss; a change that improves a step should raise its floor in the same pull request. The data sets in `evals/data/` hold **only public-channel text** (from sources in `channelsToParse` with a public handle) because they are committed — never add a post from a group or a `c/<id>` channel. The run pins `TZ=Asia/Tbilisi`, since step 9 groups events by local calendar day.
 - `cue-filter.json` (recall), `digest-gate.json` (precision and recall) and `dedup.json` (pairwise merge precision and recall): what each set holds, how it was labelled, where its floor came from and what the step's measured misses are is stated in the comments of the matching test file, and only there
 
+**Model evals** (`evals/model/`): the GPT steps, scored against labelled fixtures on demand and never in CI, since they spend tokens and the fixtures include private-group messages. The fixtures and the eval's own cache live in `EVAL_FIXTURES_DIR`, outside the repository; nothing of them is committed.
+```bash
+npm run eval:detection:seed -- --from .cache   # Seed fixtures from the pipeline's cached step 4 verdicts, then correct the labels by hand
+npm run eval:detection                         # Step 4: precision and recall at the configured threshold, the model, effort and model calls made
+npm run eval:detection -- --event-detection-reasoning-effort medium   # Any pipeline CLI override applies to the run
+```
+The eval takes the pipeline's configuration (`config.yaml`, `--config=`, CLI overrides) and caches under the key the pipeline uses (`buildCacheVariant` in `data/cache.ts`), so a rerun with nothing changed makes no model calls, a new reasoning effort pays only for itself, and a new threshold — applied on read — makes none. The seed takes as many cached announcements as non-announcements and refuses to overwrite a fixtures file, which holds hand corrections
+
 **Example Usage:**
 
 Option 1 - YAML Configuration (Recommended):
@@ -383,6 +391,9 @@ Required environment variables (see `.env.example`):
 
 Optional, used only by the source-discovery scripts (the digest itself runs without it):
 - `TELEGRAM_ARCHIVE_DB` - path to the local Telegram archive that `discover-sources.ts discover` mines. **No default**, deliberately: an export lives wherever its owner put it, usually outside the repo, so a default would be one machine's directory layout committed to a shared file. Create an archive with `scripts/export-telegram.ts` (see below) or point at an existing export. Both `discover-sources.ts` and `expand-sources.ts` call `dotenv.config()`, so `.env` is enough — no need to export it in the shell
+
+Optional, used only by the model evals:
+- `EVAL_FIXTURES_DIR` - directory holding the model evals' fixtures and their cache. **No default**, for the same reason as `TELEGRAM_ARCHIVE_DB`, and it must be outside the repo: the fixtures include messages from private groups
 
 **Environment Variable Validation:** The application validates all required environment variables at startup before initializing clients. Missing variables will cause immediate failure with a clear error message referencing `.env.example`.
 
