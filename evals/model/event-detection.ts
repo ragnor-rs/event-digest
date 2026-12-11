@@ -19,41 +19,14 @@ import * as path from 'node:path';
 import dotenv from 'dotenv';
 
 import { fixturesDir, loadDetectionFixtures } from './fixtures';
+import { CountingClient, formatRatio, MIN_FIXTURES, runEval } from './harness';
 import { buildCacheVariant } from '../../src/cache-variant';
 import { parseArgs, getStepReasoningEffort } from '../../src/config';
 import { Cache } from '../../src/data/cache';
-import { GPT_MODEL, OpenAIClient } from '../../src/data/openai-client';
+import { GPT_MODEL } from '../../src/data/openai-client';
 import { SourceMessage } from '../../src/domain/entities';
-import { AICallOptions, IAIClient } from '../../src/domain/interfaces';
 import { detectEventAnnouncements } from '../../src/domain/services/event-detector';
 import { Logger } from '../../src/shared/logger';
-import { ratio } from '../metrics';
-
-/** Fewer than this and the figures are too coarse to compare two configurations by. */
-const MIN_FIXTURES = 100;
-
-/**
- * Counts the model calls a run makes, which is the evidence that a cached rerun
- * cost nothing. The real client is built on the first call, so a fully cached
- * run needs no API key at all.
- */
-class CountingClient implements IAIClient {
-  calls = 0;
-  private inner: OpenAIClient | undefined;
-
-  constructor(private logger: Logger) {}
-
-  async call(prompt: string, options?: AICallOptions): Promise<string | undefined> {
-    this.calls++;
-    this.inner ??= new OpenAIClient(this.logger);
-    return this.inner.call(prompt, options);
-  }
-}
-
-function formatRatio(hits: number, total: number): string {
-  const value = ratio({ hits, total });
-  return `${value === undefined ? 'n/a' : value.toFixed(3)} (${hits}/${total})`;
-}
 
 async function main(): Promise<void> {
   dotenv.config();
@@ -102,7 +75,4 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+runEval(main);
