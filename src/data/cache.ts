@@ -74,7 +74,12 @@ export class Cache implements ICache {
     events: Record<string, DigestEventDescription>; // message link -> event description object (step 10)
   };
 
-  constructor(logger: Logger, variant: CacheVariant) {
+  /**
+   * @param cacheDir Where the stores live. Defaults to `.cache` under the
+   *   working directory, which is the pipeline's. The model evals pass their own
+   *   so a run never writes into the pipeline's files.
+   */
+  constructor(logger: Logger, variant: CacheVariant, cacheDir: string = path.join(process.cwd(), '.cache')) {
     this.logger = logger;
     const signature = (step: StepSignature): string =>
       this.hashPreferences(`${variant.model}|${step.effort}|${step.prompt}|${step.options ?? ''}`);
@@ -87,7 +92,7 @@ export class Cache implements ICache {
       matching_interests: signature(variant.steps.matching_interests),
       events: signature(variant.steps.events),
     };
-    this.cacheDir = path.join(process.cwd(), '.cache');
+    this.cacheDir = cacheDir;
     this.cacheFiles = {
       telegram_messages: path.join(this.cacheDir, 'telegram_messages.json'),
       digest_splits: path.join(this.cacheDir, 'digest_splits.json'),
