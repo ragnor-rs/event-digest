@@ -7,12 +7,14 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
-    "lint": "eslint src/**/*.ts evals/**/*.ts",
-    "lint:fix": "eslint src/**/*.ts evals/**/*.ts --fix",
+    "lint": "eslint src/**/*.ts \"evals/**/*.ts\"",
+    "lint:fix": "eslint src/**/*.ts \"evals/**/*.ts\" --fix",
     "format": "prettier --write \"src/**/*.ts\" \"evals/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"evals/**/*.ts\"",
-    "check": "npm run format:check && npm run lint && npm run build && npm test",
-    "test": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json node --require ts-node/register --test --test-reporter=spec evals/*.test.ts"
+    "check": "npm run format:check && npm run lint && npm run build && tsc -p evals/tsconfig.json && npm test",
+    "test": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json node --require ts-node/register --test --test-reporter=spec evals/*.test.ts",
+    "eval:detection": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/event-detection.ts",
+    "eval:detection:seed": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-event-detection.ts"
   },
   "dependencies": {
     "@types/js-yaml": "^4.0.9",

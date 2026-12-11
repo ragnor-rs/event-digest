@@ -3,8 +3,9 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { EventPipeline } from './application';
-import { parseArgs, getStepReasoningEffort } from './config';
-import { OpenAIClient, Cache, TelegramClient, GPT_MODEL, ReportedEventsStore } from './data';
+import { buildCacheVariant } from './cache-variant';
+import { parseArgs } from './config';
+import { OpenAIClient, Cache, TelegramClient, ReportedEventsStore } from './data';
 import { EventPrinter, EventSender, IEventReporter } from './presentation';
 import { Logger, DebugWriter } from './shared';
 
@@ -33,42 +34,7 @@ async function main() {
     // Scope cached GPT results to the model, reasoning effort and prompt that
     // produced them, so changing any of these re-runs only the affected step
     // instead of serving answers from a previous configuration.
-    const cache = new Cache(logger, {
-      model: GPT_MODEL,
-      steps: {
-        digest_splits: {
-          effort: getStepReasoningEffort(config, 'digestSplitting'),
-          prompt: config.digestSplittingPrompt ?? '',
-        },
-        messages: {
-          effort: getStepReasoningEffort(config, 'eventDetection'),
-          prompt: config.eventDetectionPrompt ?? '',
-        },
-        event_type_classification: {
-          effort: getStepReasoningEffort(config, 'eventClassification'),
-          prompt: config.eventTypeClassificationPrompt ?? '',
-        },
-        // includeEventsWithoutTime deliberately stays out of this signature: the
-        // store holds what the model returned ({ datetime, timeKnown }), and the
-        // option is applied on read, so toggling it needs no GPT calls.
-        scheduled_events: {
-          effort: getStepReasoningEffort(config, 'scheduleExtraction'),
-          prompt: config.scheduleExtractionPrompt ?? '',
-        },
-        event_locations: {
-          effort: getStepReasoningEffort(config, 'locationExtraction'),
-          prompt: config.locationExtractionPrompt ?? '',
-        },
-        matching_interests: {
-          effort: getStepReasoningEffort(config, 'interestMatching'),
-          prompt: config.interestMatchingPrompt ?? '',
-        },
-        events: {
-          effort: getStepReasoningEffort(config, 'eventDescription'),
-          prompt: config.eventDescriptionPrompt ?? '',
-        },
-      },
-    });
+    const cache = new Cache(logger, buildCacheVariant(config));
     const openaiClient = new OpenAIClient(logger);
     messageSource = new TelegramClient(cache, logger);
     const debugWriter = new DebugWriter(logger);

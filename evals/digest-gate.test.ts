@@ -20,13 +20,20 @@ interface GateCase {
 }
 
 /**
- * Measured at 0.389 precision and 0.745 recall when the set was labelled. The
- * gate trades precision for recall on purpose — a missed digest loses every
- * event in it, a false candidate costs one model call — so both floors sit just
- * under the measured figures and only guard against a loss.
+ * Measured at 0.430 precision (43/100) and 0.915 recall (43/47). The gate trades
+ * precision for recall on purpose — a missed digest loses every event in it, a
+ * false candidate costs one model call — so both floors sit just under the
+ * measured figures and only guard against a loss.
+ *
+ * The four digests still missed are all `hikingmax` and `tbilisi_expat_community`
+ * posts: a schedule announced in prose or as a link, and daily lists whose entries
+ * open with a clock emoji and put the time at the end of the line. Two non-digests
+ * are admitted only by the leading-entry rule: a two-day tour's day-by-day
+ * itinerary and one night's lineup with set times, both laid out exactly as a
+ * two-event programme is.
  */
-const PRECISION_FLOOR = 0.37;
-const RECALL_FLOOR = 0.72;
+const PRECISION_FLOOR = 0.42;
+const RECALL_FLOOR = 0.9;
 
 test('digest gate offers roundup posts to the splitter', () => {
   const cases = loadCases<GateCase[]>('digest-gate.json');
