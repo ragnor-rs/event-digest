@@ -11,9 +11,12 @@
  *
  * The seeded `start` label is the model's answer, written in the form the
  * step's prompt asks for. It is a starting point, not ground truth: read each
- * post and correct it by hand. `takenOn` is the day of the seed, which the eval
- * then hands the step as today; where a label was written against another day,
- * set that day instead.
+ * post and correct it by hand, resolving a relative date ("tomorrow") against
+ * the day it was posted. `takenOn` is that posting day, in local time, and the
+ * eval hands it to the step as today — so the model is asked against the same
+ * day the label is written for. The cached answer seeded here was produced
+ * against whatever day the pipeline last ran, which nothing records, so it is
+ * not the day to stamp.
  *
  * Refuses to overwrite an existing fixtures file, which holds hand corrections.
  *
@@ -66,7 +69,6 @@ function main(): void {
 
   const starts = readStore<Record<string, StoredSchedule>>(cacheDir, 'scheduled_events');
   const lookup = messageLookup(cacheDir);
-  const takenOn = localDay(new Date());
 
   const pool = new Map<string, ScheduleFixture>();
   for (const [key, stored] of Object.entries(starts)) {
@@ -74,7 +76,7 @@ function main(): void {
     if (pool.has(link)) continue;
     const message = lookup(link);
     if (!message) continue;
-    pool.set(link, { ...message, takenOn, start: startLabel(stored) });
+    pool.set(link, { ...message, takenOn: localDay(new Date(message.timestamp)), start: startLabel(stored) });
   }
 
   const all = [...pool.values()];

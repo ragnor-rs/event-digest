@@ -1,3 +1,5 @@
+import * as crypto from 'node:crypto';
+
 import { OpenAIClient } from '../../src/data/openai-client';
 import { AICallOptions, IAIClient } from '../../src/domain/interfaces';
 import { Logger } from '../../src/shared/logger';
@@ -22,6 +24,18 @@ export class CountingClient implements IAIClient {
     this.inner ??= new OpenAIClient(this.logger);
     return this.inner.call(prompt, options);
   }
+}
+
+/**
+ * The link a fixture is run and cached under: its own, scoped to a digest of
+ * every fixture field the step's prompt is built from. The step keys its cache
+ * on the link alone, so without the scope a fixture corrected after a run — its
+ * text, its source, the day it was taken — would be served the answer to the
+ * text it no longer holds, and never re-judged.
+ */
+export function runLink(link: string, promptInputs: Array<string | undefined>): string {
+  const digest = crypto.createHash('sha256').update(JSON.stringify(promptInputs)).digest('hex').slice(0, 12);
+  return `${link}@${digest}`;
 }
 
 export function formatRatio(hits: number, total: number): string {

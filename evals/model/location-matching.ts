@@ -10,16 +10,20 @@
  * retuning the threshold makes no model calls.
  *
  * The fixtures cover three kinds of post, each scored on its own line: an event
- * inside a configured location, an event outside all of them, and a post that
- * names no place. The step's policy for the last kind
- * (`includeEventsWithoutLocation`) is configuration and is not scored.
+ * inside a configured location (right when matched to it), an event outside
+ * all of them (right when the model names a place and matches none), and a post
+ * that names no place (right when the model answers with no place). Those are
+ * the answers that send each kind the way the pipeline should send it; what
+ * `includeEventsWithoutLocation` then does with a placeless event is
+ * configuration and is not scored. The result is cached under a link scoped to
+ * the post's text and source (`runLink`), so correcting either re-asks the model.
  */
 import * as path from 'node:path';
 
 import dotenv from 'dotenv';
 
 import { fixturesDir, loadLocationFixtures, LocationFixture } from './fixtures';
-import { CountingClient, formatRatio, MIN_FIXTURES, runEval } from './harness';
+import { CountingClient, formatRatio, MIN_FIXTURES, runEval, runLink } from './harness';
 import { buildCacheVariant } from '../../src/cache-variant';
 import { parseArgs, getStepReasoningEffort } from '../../src/config';
 import { Cache } from '../../src/data/cache';
@@ -61,12 +65,17 @@ function sameVenue(extracted: string | null | undefined, label: string | null): 
   return shorter.length >= MIN_CONTAINED_NAME && longer.includes(shorter);
 }
 
+/** The link a fixture is run and cached under, scoped to what step 7's prompt is built from. */
+function locationLink(fixture: LocationFixture): string {
+  return runLink(fixture.link, [fixture.content, fixture.source]);
+}
+
 function toEvent(fixture: LocationFixture): DigestEvent {
   return {
     message: {
       timestamp: new Date(fixture.timestamp),
       content: fixture.content,
-      link: fixture.link,
+      link: locationLink(fixture),
       originId: fixture.link,
       source: fixture.source,
     },
@@ -108,13 +117,25 @@ async function main(): Promise<void> {
   await filterByLocation(fixtures.map(toEvent), config, client, cache, [], logger);
 
   // The store holds what the model answered; the threshold is applied here, as the pipeline applies it on read.
-  const extracted = new Map(fixtures.map((f) => [f.link, cache.getEventLocationCache(f.link, config.locationFilter)]));
+  const extracted = new Map(
+    fixtures.map((f) => [f.link, cache.getEventLocationCache(locationLink(f), config.locationFilter)])
+  );
   const matchedOf = (location: EventLocation | null | undefined): string | null =>
     location?.matched_location && location.confidence >= config.minLocationConfidence
       ? normalizeName(location.matched_location)
       : null;
-  const locationRight = (f: LocationFixture): boolean =>
-    extracted.get(f.link) !== undefined && matchedOf(extracted.get(f.link)) === normalizeName(f.matchedLocation);
+  // What each kind needs is what decides the event's fate in step 7: an event
+  // inside is kept only when matched to its location; one outside is dropped
+  // only when the model names a place it does not match, since a "no place"
+  // answer is kept under includeEventsWithoutLocation; and a post naming no
+  // place is treated as such only when the model answers with no place.
+  const locationRight = (f: LocationFixture): boolean => {
+    const answer = extracted.get(f.link);
+    if (answer === undefined) return false;
+    if (f.matchedLocation !== null) return matchedOf(answer) === normalizeName(f.matchedLocation);
+    if (f.namesPlace) return answer !== null && matchedOf(answer) === null;
+    return answer === null;
+  };
   const venueRight = (f: LocationFixture): boolean =>
     extracted.get(f.link) !== undefined && sameVenue(extracted.get(f.link)?.venue, f.venue);
   const count = (set: LocationFixture[], test: (f: LocationFixture) => boolean): string =>

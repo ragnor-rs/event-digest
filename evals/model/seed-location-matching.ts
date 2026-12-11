@@ -53,7 +53,6 @@ function main(): void {
 
   const locations = readStore<Record<string, EventLocation | null>>(cacheDir, 'event_locations');
   const lookup = messageLookup(cacheDir);
-  const takenOn = localDay(new Date());
 
   const pool = new Map<string, LocationFixture>();
   for (const [key, location] of Object.entries(locations)) {
@@ -63,7 +62,7 @@ function main(): void {
     if (!message) continue;
     pool.set(link, {
       ...message,
-      takenOn,
+      takenOn: localDay(new Date(message.timestamp)),
       namesPlace: location !== null,
       matchedLocation: location?.matched_location ?? null,
       venue: location?.venue ?? null,

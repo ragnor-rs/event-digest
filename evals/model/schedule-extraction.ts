@@ -14,15 +14,16 @@
  * The step's prompt names today's date, against which the model resolves a
  * relative date. Each fixture records the day it was taken and the step is run
  * with that day as today, one call per day, so a label stays correct however
- * long after its capture the eval runs. The day is also part of the link the
- * result is cached under, so correcting a fixture's day re-asks the model.
+ * long after its capture the eval runs. The result is cached under a link
+ * scoped to the day, the post's text and its posting time (`runLink`), so
+ * correcting any of them re-asks the model.
  */
 import * as path from 'node:path';
 
 import dotenv from 'dotenv';
 
 import { fixturesDir, loadScheduleFixtures, ScheduleFixture } from './fixtures';
-import { CountingClient, formatRatio, MIN_FIXTURES, runEval } from './harness';
+import { CountingClient, formatRatio, MIN_FIXTURES, runEval, runLink } from './harness';
 import { buildCacheVariant } from '../../src/cache-variant';
 import { parseArgs, getStepReasoningEffort } from '../../src/config';
 import { Cache } from '../../src/data/cache';
@@ -33,9 +34,9 @@ import { filterBySchedule } from '../../src/domain/services/schedule-matcher';
 import { formatEventDateTime, parseEventDateTime } from '../../src/shared/date-utils';
 import { Logger } from '../../src/shared/logger';
 
-/** The link a fixture is run and cached under: its own, scoped to the day it was taken. */
-function runLink(fixture: ScheduleFixture): string {
-  return `${fixture.link}@${fixture.takenOn}`;
+/** The link a fixture is run and cached under, scoped to what step 6's prompt is built from. */
+function scheduleLink(fixture: ScheduleFixture): string {
+  return runLink(fixture.link, [fixture.content, fixture.timestamp, fixture.takenOn]);
 }
 
 /** Noon on the fixture's day, in local time, so no timezone offset moves it to a neighbouring date. */
@@ -61,7 +62,7 @@ function toEvent(fixture: ScheduleFixture): DigestEvent {
     message: {
       timestamp: new Date(fixture.timestamp),
       content: fixture.content,
-      link: runLink(fixture),
+      link: scheduleLink(fixture),
       originId: fixture.link,
     },
     // Step 6 reads only the message; the type is there because its debug entries record it.
@@ -103,7 +104,7 @@ async function main(): Promise<void> {
   }
 
   // The store holds what the model answered, before any of the step's policy.
-  const extracted = new Map(fixtures.map((f) => [f.link, cache.getScheduledEventCache(runLink(f))]));
+  const extracted = new Map(fixtures.map((f) => [f.link, cache.getScheduledEventCache(scheduleLink(f))]));
   const correct = (f: ScheduleFixture): boolean => {
     const answer = extracted.get(f.link);
     return answer !== undefined && matches(labels.get(f.link) ?? null, answer);
