@@ -17,6 +17,43 @@ import { IAIClient, ICache } from '../interfaces';
  */
 const MIN_DIGEST_SIGNALS = 3;
 
+/** The stems each month is written with, January first, in Russian and English */
+const MONTHS = [
+  ['январ', 'jan'],
+  ['феврал', 'feb'],
+  ['март', 'mar'],
+  ['апрел', 'apr'],
+  ['ма[яй]', 'may'],
+  ['июн', 'jun'],
+  ['июл', 'jul'],
+  ['август', 'aug'],
+  ['сентябр', 'sep'],
+  ['октябр', 'oct'],
+  ['ноябр', 'nov'],
+  ['декабр', 'dec'],
+];
+
+/** The forms each weekday is written in, Monday first, in Russian and English */
+const WEEKDAYS = [
+  ['понедельник', 'monday'],
+  ['вторник', 'tuesday'],
+  ['сред[аеуы]', 'wednesday'],
+  ['четверг', 'thursday'],
+  ['пятниц[аеуы]', 'friday'],
+  ['суббот[аеуы]', 'saturday'],
+  ['воскресень[еяю]', 'sunday'],
+];
+
+/** Every form of every entry, as one regex alternation */
+function alternation(forms: string[][]): string {
+  return forms.flat().join('|');
+}
+
+/** Which entry a word is a form of, so a date written in two languages is one date */
+function indexOf(forms: string[][], word: string): number {
+  return forms.findIndex((entry) => new RegExp(`^(?:${entry.join('|')})`, 'iu').test(word));
+}
+
 /** 19:30, 9:05, 19.30 — the way a programme lists its entries */
 const CLOCK_TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b/g;
 
@@ -35,8 +72,7 @@ const CLOCK_TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b/g;
  * a third of what it admits is a digest and the remainder costs one call each to
  * rule out — the ratio the threshold is trading off.
  */
-const DATE_WITH_MONTH =
-  /\b\d{1,2}\s*(?:сентябр|октябр|ноябр|декабр|январ|феврал|март|апрел|ма[яй]|июн|июл|август|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*/gi;
+const DATE_WITH_MONTH = new RegExp(`\\b\\d{1,2}\\s*(?:${alternation(MONTHS)})\\w*`, 'gi');
 
 /** 📍 per venue, 🎟 per ticket price — a programme repeats them once per entry */
 const ENTRY_MARKERS = [/📍/g, /🎟/g];
@@ -47,29 +83,52 @@ const ENTRY_MARKERS = [/📍/g, /🎟/g];
  *
  * The signals above need three of something, which a programme of two events can
  * never show: two times, two dates, two pins. Lowering them to two would admit
- * every single announcement that states a door time and a start time. Two
- * *lines that open with* the same kind of field is a different shape — the one a
- * programme is laid out in ("🎙 21:00 — стендап", "📝 23:00 — Сетлист") — and a
- * single announcement, which states its date on one line and its time on the
- * next, opens no two lines with the same kind.
+ * every single announcement that mentions a door time and a start time anywhere
+ * in its text. Two *lines that open with* the same kind of field is the shape a
+ * programme is laid out in ("🎙 21:00 — стендап", "📝 23:00 — Сетлист"). Kinds
+ * are counted apart, so the commonest single announcement — its date on one
+ * line, its time on the next — does not pass.
+ *
+ * What the layout cannot tell from a two-event programme is a single event that
+ * lists its own schedule a line per step ("19:00 — сбор гостей", "20:00 —
+ * начало") or a trip's day-by-day itinerary. Those reach the model and cost one
+ * call each. On the message cache of 2026-12-10 this rule adds 81 candidates to
+ * the 453 the other signals admit, out of 2,333 cue-filtered messages.
  */
 const MIN_LEADING_ENTRIES = 2;
-
-const WEEKDAY =
-  '(?:понедельник|вторник|среда|среду|четверг|пятница|пятницу|суббота|субботу|воскресенье|monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
-const MONTH =
-  '(?:сентябр|октябр|ноябр|декабр|январ|феврал|март|апрел|ма[яй]|июн|июл|август|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\p{L}*';
 
 /**
  * A line that opens with a field, after any bullet or emoji and an optional
  * "Дата:"/"Date:" label. Each kind is its own group, so that a date line and a
  * time line are never counted as two entries of one programme.
+ *
+ * A dotted pair is a date only where its second number can be a month: "17.03"
+ * is a date, "19.30" and "19.00" are times.
  */
 const LEADING_FIELD = new RegExp(
-  `^[^\\p{L}\\p{N}]*(?:(?:дата|date)\\s*:\\s*)?` +
-    `(?:(?<weekday>${WEEKDAY})|(?<date>\\d{1,2}\\s*${MONTH}|\\d{1,2}\\.\\d{1,2}(?!\\d))|(?<time>(?:[01]?\\d|2[0-3]):[0-5]\\d))`,
+  `^[^\\p{L}\\p{N}]*(?:(?:дата|date)\\s*:\\s*)?(?:` +
+    `(?<weekday>${alternation(WEEKDAYS)})` +
+    `|(?<date>\\d{1,2}\\s*(?:${alternation(MONTHS)})\\p{L}*|\\d{1,2}\\.(?:0?[1-9]|1[0-2])(?!\\d))` +
+    `|(?<time>(?:[01]?\\d|2[0-3])[:.][0-5]\\d))`,
   'iu'
 );
+
+/**
+ * The value a leading field stands for, so that one day or time written two ways
+ * counts once: "Пятница" and "Friday", "12 декабря", "12 December" and "12.12",
+ * "#12декабря2026" in a hashtag and "🗓 12 декабря" below it.
+ */
+function leadingValue(kind: string, text: string): string {
+  if (kind === 'weekday') {
+    return String(indexOf(WEEKDAYS, text));
+  }
+  const [, number, separator, rest] = /^(\d{1,2})\s*([:.]?)\s*(.*)$/u.exec(text) ?? [];
+  if (kind === 'time') {
+    return `${Number(number)}:${rest}`;
+  }
+  const month = separator === '' ? indexOf(MONTHS, rest) + 1 : Number(rest);
+  return `${Number(number)}.${month}`;
+}
 
 /** How many distinct values of one kind open a line, for the kind that has most. */
 function leadingEntries(content: string): number {
@@ -79,11 +138,10 @@ function leadingEntries(content: string): number {
     if (!groups) {
       continue;
     }
-    for (const [kind, value] of Object.entries(groups)) {
-      if (value !== undefined) {
+    for (const [kind, text] of Object.entries(groups)) {
+      if (text !== undefined) {
         const values = byKind.get(kind) ?? new Set<string>();
-        // "#1декабря2026" in a hashtag and "🗓 1 декабря" below it are one date
-        values.add(value.toLowerCase().replace(/\s+/g, ''));
+        values.add(leadingValue(kind, text));
         byKind.set(kind, values);
       }
     }
