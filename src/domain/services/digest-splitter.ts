@@ -17,6 +17,43 @@ import { IAIClient, ICache } from '../interfaces';
  */
 const MIN_DIGEST_SIGNALS = 3;
 
+/** The stems each month is written with, January first, in Russian and English */
+const MONTHS = [
+  ['январ', 'jan'],
+  ['феврал', 'feb'],
+  ['март', 'mar'],
+  ['апрел', 'apr'],
+  ['ма[яй]', 'may'],
+  ['июн', 'jun'],
+  ['июл', 'jul'],
+  ['август', 'aug'],
+  ['сентябр', 'sep'],
+  ['октябр', 'oct'],
+  ['ноябр', 'nov'],
+  ['декабр', 'dec'],
+];
+
+/** The forms each weekday is written in, Monday first, in Russian and English */
+const WEEKDAYS = [
+  ['понедельник', 'monday'],
+  ['вторник', 'tuesday'],
+  ['сред[аеуы]', 'wednesday'],
+  ['четверг', 'thursday'],
+  ['пятниц[аеуы]', 'friday'],
+  ['суббот[аеуы]', 'saturday'],
+  ['воскресень[еяю]', 'sunday'],
+];
+
+/** Every form of every entry, as one regex alternation */
+function alternation(forms: string[][]): string {
+  return forms.flat().join('|');
+}
+
+/** Which entry a word is a form of, so a date written in two languages is one date */
+function indexOf(forms: string[][], word: string): number {
+  return forms.findIndex((entry) => new RegExp(`^(?:${entry.join('|')})`, 'iu').test(word));
+}
+
 /** 19:30, 9:05, 19.30 — the way a programme lists its entries */
 const CLOCK_TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b/g;
 
@@ -35,11 +72,85 @@ const CLOCK_TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b/g;
  * a third of what it admits is a digest and the remainder costs one call each to
  * rule out — the ratio the threshold is trading off.
  */
-const DATE_WITH_MONTH =
-  /\b\d{1,2}\s*(?:сентябр|октябр|ноябр|декабр|январ|феврал|март|апрел|ма[яй]|июн|июл|август|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*/gi;
+const DATE_WITH_MONTH = new RegExp(`\\b\\d{1,2}\\s*(?:${alternation(MONTHS)})\\w*`, 'gi');
 
 /** 📍 per venue, 🎟 per ticket price — a programme repeats them once per entry */
 const ENTRY_MARKERS = [/📍/g, /🎟/g];
+
+/**
+ * How many entries a post needs to be offered when each one opens its own line
+ * with a time, a date or a weekday.
+ *
+ * The signals above need three of something, which a programme of two events can
+ * never show: two times, two dates, two pins. Lowering them to two would admit
+ * every single announcement that mentions a door time and a start time anywhere
+ * in its text. Two *lines that open with* the same kind of field is the shape a
+ * programme is laid out in ("🎙 21:00 — стендап", "📝 23:00 — Сетлист"). Kinds
+ * are counted apart, so the commonest single announcement — its date on one
+ * line, its time on the next — does not pass.
+ *
+ * What the layout cannot tell from a two-event programme is a single event that
+ * lists its own schedule a line per step ("19:00 — сбор гостей", "20:00 —
+ * начало") or a trip's day-by-day itinerary. Those reach the model and cost one
+ * call each. On the message cache of 2026-12-10 this rule adds 80 candidates to
+ * the 453 the other signals admit, out of 2,333 cue-filtered messages.
+ */
+const MIN_LEADING_ENTRIES = 2;
+
+/**
+ * A line that opens with a field, after any bullet or emoji and an optional
+ * "Дата:"/"Date:" label. Each kind is its own group, so that a date line and a
+ * time line are never counted as two entries of one programme.
+ *
+ * A dotted pair is counted only where it can be read one way. "25.12" is a date,
+ * its first number being no hour; "19.30" and "19.00" are times, their second
+ * being no month. "19.10" is both 19 October and ten past seven, so it opens no
+ * entry of either kind: guessing would make a date line and a time line of one
+ * announcement two entries of the same kind.
+ */
+const LEADING_FIELD = new RegExp(
+  `^[^\\p{L}\\p{N}]*(?:(?:дата|date)\\s*:\\s*)?(?:` +
+    `(?<weekday>${alternation(WEEKDAYS)})` +
+    `|(?<date>\\d{1,2}\\s*(?:${alternation(MONTHS)})\\p{L}*|(?:2[4-9]|3[01])\\.(?:0?[1-9]|1[0-2])(?!\\d))` +
+    `|(?<time>(?:[01]?\\d|2[0-3]):[0-5]\\d|(?:[01]?\\d|2[0-3])\\.(?:00|1[3-9]|[2-5]\\d)(?!\\d)))`,
+  'iu'
+);
+
+/**
+ * The value a leading field stands for, so that one day or time written two ways
+ * counts once: "Пятница" and "Friday", "25 декабря", "25 December" and "25.12",
+ * "#25декабря2026" in a hashtag and "🗓 25 декабря" below it.
+ */
+function leadingValue(kind: string, text: string): string {
+  if (kind === 'weekday') {
+    return String(indexOf(WEEKDAYS, text));
+  }
+  const [, number, separator, rest] = /^(\d{1,2})\s*([:.]?)\s*(.*)$/u.exec(text) ?? [];
+  if (kind === 'time') {
+    return `${Number(number)}:${rest}`;
+  }
+  const month = separator === '' ? indexOf(MONTHS, rest) + 1 : Number(rest);
+  return `${Number(number)}.${month}`;
+}
+
+/** How many distinct values of one kind open a line, for the kind that has most. */
+function leadingEntries(content: string): number {
+  const byKind = new Map<string, Set<string>>();
+  for (const line of content.split('\n')) {
+    const groups = LEADING_FIELD.exec(line.trim())?.groups;
+    if (!groups) {
+      continue;
+    }
+    for (const [kind, text] of Object.entries(groups)) {
+      if (text !== undefined) {
+        const values = byKind.get(kind) ?? new Set<string>();
+        values.add(leadingValue(kind, text));
+        byKind.set(kind, values);
+      }
+    }
+  }
+  return Math.max(0, ...[...byKind.values()].map((values) => values.size));
+}
 
 /** Opens one event's text in the model's answer: "4|event" */
 const EVENT_MARKER = /^(\d+)\|event\s*$/i;
@@ -71,11 +182,14 @@ function distinctMatches(content: string, pattern: RegExp): number {
  * Any one signal reaching the threshold is enough — a programme repeats *some*
  * field once per entry, but which one varies: a day's agenda repeats times, a
  * month's roundup repeats dates, a venue list repeats pins. Requiring several
- * signals at once would reject each of those in turn.
+ * signals at once would reject each of those in turn. A programme of two events
+ * reaches none of those thresholds, so it is admitted instead by two of its
+ * lines opening with the same kind of field.
  *
  * What still slips through is a roundup that enumerates events in prose, naming
- * neither times nor dates nor venues per entry. Those stay discarded at
- * detection, exactly as before this step existed.
+ * neither times nor dates nor venues per entry, nor opening its entries' lines
+ * with one. Those stay discarded at detection, exactly as before this step
+ * existed.
  */
 export function looksLikeDigest(message: SourceMessage): boolean {
   const content = message.content;
@@ -85,7 +199,7 @@ export function looksLikeDigest(message: SourceMessage): boolean {
     // Not distinct: the same marker repeated once per entry is the whole point
     ...ENTRY_MARKERS.map((marker) => (content.match(marker) ?? []).length),
   ];
-  return signals.some((count) => count >= MIN_DIGEST_SIGNALS);
+  return signals.some((count) => count >= MIN_DIGEST_SIGNALS) || leadingEntries(content) >= MIN_LEADING_ENTRIES;
 }
 
 /** Builds the fragment messages a parent's split produced. */
