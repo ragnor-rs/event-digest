@@ -41,6 +41,56 @@ const DATE_WITH_MONTH =
 /** 📍 per venue, 🎟 per ticket price — a programme repeats them once per entry */
 const ENTRY_MARKERS = [/📍/g, /🎟/g];
 
+/**
+ * How many entries a post needs to be offered when each one opens its own line
+ * with a time, a date or a weekday.
+ *
+ * The signals above need three of something, which a programme of two events can
+ * never show: two times, two dates, two pins. Lowering them to two would admit
+ * every single announcement that states a door time and a start time. Two
+ * *lines that open with* the same kind of field is a different shape — the one a
+ * programme is laid out in ("🎙 21:00 — стендап", "📝 23:00 — Сетлист") — and a
+ * single announcement, which states its date on one line and its time on the
+ * next, opens no two lines with the same kind.
+ */
+const MIN_LEADING_ENTRIES = 2;
+
+const WEEKDAY =
+  '(?:понедельник|вторник|среда|среду|четверг|пятница|пятницу|суббота|субботу|воскресенье|monday|tuesday|wednesday|thursday|friday|saturday|sunday)';
+const MONTH =
+  '(?:сентябр|октябр|ноябр|декабр|январ|феврал|март|апрел|ма[яй]|июн|июл|август|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\p{L}*';
+
+/**
+ * A line that opens with a field, after any bullet or emoji and an optional
+ * "Дата:"/"Date:" label. Each kind is its own group, so that a date line and a
+ * time line are never counted as two entries of one programme.
+ */
+const LEADING_FIELD = new RegExp(
+  `^[^\\p{L}\\p{N}]*(?:(?:дата|date)\\s*:\\s*)?` +
+    `(?:(?<weekday>${WEEKDAY})|(?<date>\\d{1,2}\\s*${MONTH}|\\d{1,2}\\.\\d{1,2}(?!\\d))|(?<time>(?:[01]?\\d|2[0-3]):[0-5]\\d))`,
+  'iu'
+);
+
+/** How many distinct values of one kind open a line, for the kind that has most. */
+function leadingEntries(content: string): number {
+  const byKind = new Map<string, Set<string>>();
+  for (const line of content.split('\n')) {
+    const groups = LEADING_FIELD.exec(line.trim())?.groups;
+    if (!groups) {
+      continue;
+    }
+    for (const [kind, value] of Object.entries(groups)) {
+      if (value !== undefined) {
+        const values = byKind.get(kind) ?? new Set<string>();
+        // "#1декабря2026" in a hashtag and "🗓 1 декабря" below it are one date
+        values.add(value.toLowerCase().replace(/\s+/g, ''));
+        byKind.set(kind, values);
+      }
+    }
+  }
+  return Math.max(0, ...[...byKind.values()].map((values) => values.size));
+}
+
 /** Opens one event's text in the model's answer: "4|event" */
 const EVENT_MARKER = /^(\d+)\|event\s*$/i;
 
@@ -71,11 +121,14 @@ function distinctMatches(content: string, pattern: RegExp): number {
  * Any one signal reaching the threshold is enough — a programme repeats *some*
  * field once per entry, but which one varies: a day's agenda repeats times, a
  * month's roundup repeats dates, a venue list repeats pins. Requiring several
- * signals at once would reject each of those in turn.
+ * signals at once would reject each of those in turn. A programme of two events
+ * reaches none of those thresholds, so it is admitted instead by two of its
+ * lines opening with the same kind of field.
  *
  * What still slips through is a roundup that enumerates events in prose, naming
- * neither times nor dates nor venues per entry. Those stay discarded at
- * detection, exactly as before this step existed.
+ * neither times nor dates nor venues per entry, nor opening its entries' lines
+ * with one. Those stay discarded at detection, exactly as before this step
+ * existed.
  */
 export function looksLikeDigest(message: SourceMessage): boolean {
   const content = message.content;
@@ -85,7 +138,7 @@ export function looksLikeDigest(message: SourceMessage): boolean {
     // Not distinct: the same marker repeated once per entry is the whole point
     ...ENTRY_MARKERS.map((marker) => (content.match(marker) ?? []).length),
   ];
-  return signals.some((count) => count >= MIN_DIGEST_SIGNALS);
+  return signals.some((count) => count >= MIN_DIGEST_SIGNALS) || leadingEntries(content) >= MIN_LEADING_ENTRIES;
 }
 
 /** Builds the fragment messages a parent's split produced. */
