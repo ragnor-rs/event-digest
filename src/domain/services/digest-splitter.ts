@@ -92,7 +92,7 @@ const ENTRY_MARKERS = [/📍/g, /🎟/g];
  * What the layout cannot tell from a two-event programme is a single event that
  * lists its own schedule a line per step ("19:00 — сбор гостей", "20:00 —
  * начало") or a trip's day-by-day itinerary. Those reach the model and cost one
- * call each. On the message cache of 2026-12-10 this rule adds 81 candidates to
+ * call each. On the message cache of 2026-12-10 this rule adds 80 candidates to
  * the 453 the other signals admit, out of 2,333 cue-filtered messages.
  */
 const MIN_LEADING_ENTRIES = 2;
@@ -102,21 +102,24 @@ const MIN_LEADING_ENTRIES = 2;
  * "Дата:"/"Date:" label. Each kind is its own group, so that a date line and a
  * time line are never counted as two entries of one programme.
  *
- * A dotted pair is a date only where its second number can be a month: "17.03"
- * is a date, "19.30" and "19.00" are times.
+ * A dotted pair is counted only where it can be read one way. "25.12" is a date,
+ * its first number being no hour; "19.30" and "19.00" are times, their second
+ * being no month. "19.10" is both 19 October and ten past seven, so it opens no
+ * entry of either kind: guessing would make a date line and a time line of one
+ * announcement two entries of the same kind.
  */
 const LEADING_FIELD = new RegExp(
   `^[^\\p{L}\\p{N}]*(?:(?:дата|date)\\s*:\\s*)?(?:` +
     `(?<weekday>${alternation(WEEKDAYS)})` +
-    `|(?<date>\\d{1,2}\\s*(?:${alternation(MONTHS)})\\p{L}*|\\d{1,2}\\.(?:0?[1-9]|1[0-2])(?!\\d))` +
-    `|(?<time>(?:[01]?\\d|2[0-3])[:.][0-5]\\d))`,
+    `|(?<date>\\d{1,2}\\s*(?:${alternation(MONTHS)})\\p{L}*|(?:2[4-9]|3[01])\\.(?:0?[1-9]|1[0-2])(?!\\d))` +
+    `|(?<time>(?:[01]?\\d|2[0-3]):[0-5]\\d|(?:[01]?\\d|2[0-3])\\.(?:00|1[3-9]|[2-5]\\d)(?!\\d)))`,
   'iu'
 );
 
 /**
  * The value a leading field stands for, so that one day or time written two ways
- * counts once: "Пятница" and "Friday", "12 декабря", "12 December" and "12.12",
- * "#12декабря2026" in a hashtag and "🗓 12 декабря" below it.
+ * counts once: "Пятница" and "Friday", "25 декабря", "25 December" and "25.12",
+ * "#25декабря2026" in a hashtag and "🗓 25 декабря" below it.
  */
 function leadingValue(kind: string, text: string): string {
   if (kind === 'weekday') {
