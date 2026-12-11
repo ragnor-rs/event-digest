@@ -30,7 +30,18 @@ export async function filterByInterests(
     if (cachedAnswer !== undefined) {
       cacheHits++;
       const cachedInterests = cachedAnswer.filter((m) => m.confidence >= config.minInterestConfidence);
+      // Named the way the fresh path names them, so a run reports an event the
+      // same whether or not the step had already seen it.
+      const belowThreshold = cachedAnswer
+        .filter((m) => m.confidence < config.minInterestConfidence)
+        .map((m) => `${m.interest}(${m.confidence.toFixed(2)})`)
+        .join(', ');
       if (cachedInterests.length > 0) {
+        if (belowThreshold) {
+          logger.verbose(
+            `    ✗ Discarded matches: ${event.message.link} - ${belowThreshold} below threshold ${config.minInterestConfidence} (cached)`
+          );
+        }
         matchedEvents.push({
           ...event,
           interest_matches: cachedInterests,
@@ -51,7 +62,10 @@ export async function filterByInterests(
           cached: true,
         });
       } else {
-        logger.verbose(`    ✗ Discarded: ${event.message.link} - no interests matched (cached)`);
+        const reason = belowThreshold
+          ? `${belowThreshold} below threshold ${config.minInterestConfidence}`
+          : 'no interests matched';
+        logger.verbose(`    ✗ Discarded: ${event.message.link} - ${reason} (cached)`);
         debugEntries.push({
           start_datetime: event.start_datetime!,
           message: {
@@ -61,7 +75,7 @@ export async function filterByInterests(
           },
           event_type: event.event_type_classification!.type,
           ai_prompt: '[CACHED]',
-          ai_response: '[CACHED: no interests matched]',
+          ai_response: `[CACHED: ${reason}]`,
           interest_matches: [],
           result: 'discarded',
           cached: true,
@@ -100,9 +114,9 @@ export async function filterByInterests(
     });
 
     if (!result) {
-      // AI returned undefined/empty - technical issue
+      // No answer is not "no interest matched": nothing is cached, so the next
+      // run asks again rather than serving the failure as the model's verdict.
       logger.verbose(`    ✗ Discarded: ${event.message.link} - AI returned no response`);
-      cache.cacheMatchingInterests(event.message.link, [], config.userInterests, false);
       debugEntries.push({
         start_datetime: event.start_datetime!,
         message: {

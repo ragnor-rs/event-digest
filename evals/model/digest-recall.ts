@@ -17,8 +17,10 @@
  * Every GPT step caches its answers in the fixtures directory, under a link
  * scoped to everything about the message its prompts read (`runLink`), so a
  * rerun with nothing changed makes no model calls and a corrected message is
- * re-asked. A step 3 batch the model cut off is the one exception: by design it
- * is not cached, and is retried on the next run.
+ * re-asked. What the model never answered is the exception, by design: a step 3
+ * batch it cut off, a step 7, 8 or 10 call that came back empty, and a step 10
+ * event its reply left out are all left uncached and asked again on the next
+ * run. The report's model-call count says when that happened.
  *
  * A wanted event counts as reaching the digest when a digest entry is its post,
  * a fragment of it holding the wanted text, or carries it among the postings
