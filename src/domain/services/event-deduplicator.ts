@@ -55,6 +55,113 @@ function tokenize(text: string): Set<string> {
   return new Set(cleaned.split(/\s+/).filter((token) => token.length >= MIN_TOKEN_LENGTH));
 }
 
+/**
+ * Words that say when an event is, what it costs or how its listing is laid out,
+ * never which event it is.
+ *
+ * Every line of an aggregator's roundup is written in one template — date, time,
+ * name, place, price — so two lines naming different events still share the
+ * month, the weekday, the year and the currency. In a one-line fragment those are
+ * most of its tokens: "24 октября 2026, 21:00 — MGZAVREBI. ACADEMY. 70 GEL" and
+ * "24–25 октября 2026, 21:00 — SHANNON GIBBONS QUARTET. TATUZA Jazz Club." share
+ * 0.60 of their tokens and nothing that names either event. A channel posting in
+ * one fixed layout ("⏱️ 19:00 📅 Thu, 3 Dec … 📢 Event Description 💰 Free")
+ * repeats its labels and short date forms the same way.
+ *
+ * The Russian forms are spelled out case by case rather than as open stems, since
+ * a stem matches names too: "март" would take "Мартвили" with it.
+ */
+const SCHEDULE_AND_PRICE_WORD = new RegExp(
+  '^(' +
+    [
+      'январ[ьяею]',
+      'феврал[ьяею]',
+      'март[аеу]?',
+      'апрел[ьяею]',
+      'ма[йяею]',
+      'июн[ьяею]',
+      'июл[ьяею]',
+      'август[аеу]?',
+      'сентябр[ьяею]',
+      'октябр[ьяею]',
+      'ноябр[ьяею]',
+      'декабр[ьяею]',
+      'january',
+      'february',
+      'march',
+      'april',
+      'may',
+      'june',
+      'july',
+      'august',
+      'september',
+      'october',
+      'november',
+      'december',
+      'jan',
+      'feb',
+      'mar',
+      'apr',
+      'jun',
+      'jul',
+      'aug',
+      'sep',
+      'sept',
+      'oct',
+      'nov',
+      'dec',
+      'понедельник[аеу]?',
+      'вторник[аеу]?',
+      'сред[аеуы]',
+      'четверг[аеу]?',
+      'пятниц[аеуы]',
+      'суббот[аеуы]',
+      'воскресень[еяю]',
+      'monday',
+      'tuesday',
+      'wednesday',
+      'thursday',
+      'friday',
+      'saturday',
+      'sunday',
+      'mon',
+      'tue',
+      'tues',
+      'wed',
+      'thu',
+      'thur',
+      'thurs',
+      'fri',
+      'sat',
+      'sun',
+      'gel',
+      'лари',
+      'euro',
+      'евро',
+      'free',
+      'бесплатно',
+      'event',
+      'description',
+      'details',
+      'tickets',
+      'registration',
+      'подробнее',
+      'билеты',
+      'регистрация',
+    ].join('|') +
+    ')$',
+  'u'
+);
+
+/**
+ * The tokens that can name an event: the content's tokens without the schedule,
+ * price and layout words above and any token carrying a digit ("2026", "19",
+ * "3декабря2026").
+ */
+function identityTokens(tokens: Set<string>): Set<string> {
+  return new Set([...tokens].filter((token) => !/\p{N}/u.test(token) && !SCHEDULE_AND_PRICE_WORD.test(token)));
+}
+
 function sharedTokens(a: Set<string>, b: Set<string>): number {
   let shared = 0;
   for (const token of a) {
@@ -98,22 +205,43 @@ function dayKey(date: Date): string {
 const NEAR_IDENTICAL_CONTAINMENT = 0.9;
 
 /**
- * Content overlap required to confirm a same-minute match.
+ * Overlap of identity tokens required to confirm a same-minute match.
  *
  * Start times cluster hard — 19:00 and 20:00 are most of the digest — so the
  * minute alone is worthless: on the 2026-10-01 run it would have merged 15
- * unrelated pairs. With this much text agreement as corroboration it merged 2
- * real pairs and nothing else. The lower of those two sat at 0.40 and no
- * non-duplicate at the same minute on that run reached this bar. It is not a
- * bar for every source: digest fragments written in one aggregator's template
- * share most of their tokens and clear it while naming different events, which
- * the dedup eval measures as false merges.
+ * unrelated pairs. The corroborating overlap is measured on `identityTokens`,
+ * not on the whole content: two lines of one aggregator's template share the
+ * date and the price whatever they announce, and measured on whole content they
+ * cleared this bar while naming different events. On the dedup eval's four days,
+ * every merge this rule makes on identity tokens is a real duplicate, and the
+ * bar can move between 0.30 and 0.40 without changing one.
  */
 const SAME_TIME_CONTAINMENT = 0.35;
+
+/**
+ * Identity tokens two same-minute posts must share, whatever share of them that is.
+ *
+ * A one-line fragment can have two or three identity tokens, and one of them is
+ * often the city its template names ("TRUSO. Tbilisi" / "KAZBEGI. Tbilisi"), so a
+ * single shared word clears any ratio on its own. Two at least is a name.
+ */
+const MIN_SAME_TIME_SHARED_TOKENS = 2;
 
 interface Candidate {
   event: DigestEvent;
   contentTokens: Set<string>;
+  identityTokens: Set<string>;
+}
+
+/**
+ * Two different messages carved out of one source post: fragments step 3 split a
+ * roundup into, which are different events by that step's own judgement. Both
+ * carry the parent's `originId`, and their texts differ. The same post reaching
+ * the pipeline twice — fetched under two labels for one chat — also carries one
+ * `originId`, but with the same text, and is one event.
+ */
+function splitFromOnePost(a: Candidate, b: Candidate): boolean {
+  return a.event.message.originId === b.event.message.originId && a.event.message.content !== b.event.message.content;
 }
 
 /**
@@ -174,6 +302,8 @@ function sameStatedTime(a: Candidate, b: Candidate): boolean {
  * rather than noise.
  */
 function isDuplicate(a: Candidate, b: Candidate): boolean {
+  if (splitFromOnePost(a, b)) return false;
+
   const shorter = Math.min(a.contentTokens.size, b.contentTokens.size);
   const contentOverlap = containment(a.contentTokens, b.contentTokens);
 
@@ -193,7 +323,11 @@ function isDuplicate(a: Candidate, b: Candidate): boolean {
   // the venue and the stated time can.
   if (sameVenue(a, b) && timesCompatible(a, b)) return true;
 
-  return sameStatedTime(a, b) && contentOverlap >= SAME_TIME_CONTAINMENT;
+  return (
+    sameStatedTime(a, b) &&
+    sharedTokens(a.identityTokens, b.identityTokens) >= MIN_SAME_TIME_SHARED_TOKENS &&
+    containment(a.identityTokens, b.identityTokens) >= SAME_TIME_CONTAINMENT
+  );
 }
 
 /**
@@ -227,9 +361,11 @@ export async function deduplicateEvents(events: DigestEvent[], config: Config, l
       continue;
     }
     const key = dayKey(event.start_datetime);
+    const contentTokens = tokenize(event.message.content);
     const candidate: Candidate = {
       event,
-      contentTokens: tokenize(event.message.content),
+      contentTokens,
+      identityTokens: identityTokens(contentTokens),
     };
     byDay.set(key, [...(byDay.get(key) ?? []), candidate]);
   }
@@ -247,10 +383,16 @@ export async function deduplicateEvents(events: DigestEvent[], config: Config, l
     for (const candidate of ordered) {
       // Matching any member, not just the primary, lets a chain of successive
       // rewrites stay one event: the third post can resemble the second
-      // without still resembling the original announcement.
-      const existing = clusters.find((cluster) =>
-        [cluster.primary, ...cluster.duplicates].some((member) => isDuplicate(member, candidate))
-      );
+      // without still resembling the original announcement. A cluster already
+      // holding a sibling fragment of this candidate is not joined, since the
+      // chain would otherwise merge through a third post what the pair never may.
+      const existing = clusters.find((cluster) => {
+        const members = [cluster.primary, ...cluster.duplicates];
+        return (
+          !members.some((member) => splitFromOnePost(member, candidate)) &&
+          members.some((member) => isDuplicate(member, candidate))
+        );
+      });
       if (existing) {
         existing.duplicates.push(candidate);
         collapsed += 1;

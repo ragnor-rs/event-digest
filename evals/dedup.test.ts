@@ -52,9 +52,15 @@ function pairs(groups: string[][]): Set<string> {
   return out;
 }
 
+/**
+ * A step 3 fragment's link is `<parent>#<n>` and its `originId` is the parent's,
+ * as the splitter hands it on, so fragments of one roundup share one origin here
+ * exactly as they do in a run.
+ */
 function toDigestEvent(event: DedupEvent): DigestEvent {
+  const originId = event.link.replace(/#\d+$/, '');
   return {
-    message: { timestamp: new Date(event.posted), content: event.content, link: event.link, originId: event.link },
+    message: { timestamp: new Date(event.posted), content: event.content, link: event.link, originId },
     start_datetime: new Date(event.start),
     start_time_known: event.timeKnown,
     event_location: event.venue ? { venue: event.venue, confidence: 1 } : undefined,
@@ -62,14 +68,19 @@ function toDigestEvent(event: DedupEvent): DigestEvent {
 }
 
 /**
- * Measured at 0.587 precision and 0.725 recall when the set was labelled. The
- * low precision is real — the same-minute rule merges unrelated digest
- * fragments, for the reason stated at SAME_TIME_CONTAINMENT in the deduplicator.
- * The floors sit just under the measured figures so that the eval guards
- * against a loss today and a fix shows as a rise.
+ * Measured at 1.000 precision (38 of 38 merged pairs) and 0.745 recall (38 of
+ * 51). The floors sit just under those figures so that the eval guards against
+ * a loss and a fix shows as a rise. A single false merge takes precision to
+ * 0.974 (38/39) and still clears its floor; two take it to 0.950 (38/40), which
+ * does not.
+ *
+ * The 13 missed pairs are announcements of one event that neither share a
+ * venue step 7 extracted nor state the same minute: a festival announced as a
+ * weekend in one post and as a 16:00 start in another; a fragment against a
+ * long original whose wording it does not reuse.
  */
-const PRECISION_FLOOR = 0.55;
-const RECALL_FLOOR = 0.7;
+const PRECISION_FLOOR = 0.96;
+const RECALL_FLOOR = 0.72;
 
 test('deduplication merges the same event and nothing else', async () => {
   const cases = loadCases<DedupCases>('dedup.json');
