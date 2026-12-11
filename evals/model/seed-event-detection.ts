@@ -54,6 +54,9 @@ function main(): void {
   dotenv.config();
   const cacheDir = path.resolve(argValue('--from') ?? '.cache');
   const perClass = Number(argValue('--per-class') ?? DEFAULT_PER_CLASS);
+  if (!Number.isInteger(perClass) || perClass < 1) {
+    throw new Error(`--per-class must be a positive whole number, not ${argValue('--per-class')}`);
+  }
   const outFile = path.join(fixturesDir(), DETECTION_FIXTURES_FILE);
   if (fs.existsSync(outFile)) {
     throw new Error(`${outFile} already exists and may hold hand corrections; move it aside to reseed`);
@@ -106,6 +109,10 @@ function main(): void {
       .slice(0, perClass);
 
   const fixtures = [...sample(true), ...sample(false)];
+  // An empty file would block every later seed while holding no corrections.
+  if (fixtures.length === 0) {
+    throw new Error(`No cached verdict in ${cacheDir} could be matched to a message; nothing was written`);
+  }
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, JSON.stringify(fixtures, null, 2) + '\n');
   console.log(

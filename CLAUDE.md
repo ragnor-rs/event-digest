@@ -22,7 +22,7 @@ npm run eval:detection:seed -- --from .cache   # Seed fixtures from the pipeline
 npm run eval:detection                         # Step 4: precision and recall at the configured threshold, the model, effort and model calls made
 npm run eval:detection -- --event-detection-reasoning-effort medium   # Any pipeline CLI override applies to the run
 ```
-The eval takes the pipeline's configuration (`config.yaml`, `--config=`, CLI overrides) and caches under the key the pipeline uses (`buildCacheVariant` in `data/cache.ts`), so a rerun with nothing changed makes no model calls, a new reasoning effort pays only for itself, and a new threshold — applied on read — makes none. The seed takes as many cached announcements as non-announcements and refuses to overwrite a fixtures file, which holds hand corrections
+The eval takes the pipeline's configuration (`config.yaml`, `--config=`, CLI overrides) and caches under the key the pipeline uses (`buildCacheVariant` in `src/cache-variant.ts`), so a rerun with nothing changed makes no model calls, a new reasoning effort pays only for itself, and a new threshold — applied on read — makes none. The seed takes as many cached announcements as non-announcements and refuses to overwrite a fixtures file, which holds hand corrections
 
 **Example Usage:**
 
@@ -149,6 +149,7 @@ src/
 │   ├── event-sender.ts             # Telegram message sending
 │   ├── calendar-link.ts            # Google Calendar prefill URL, shared by both reporters
 │   └── html-escape.ts              # Escaping for Telegram's HTML parse mode
+├── cache-variant.ts                # buildCacheVariant: the GPT cache key for a config, shared by the bootstrap and the model evals
 └── index.ts                        # Application bootstrap
 ```
 

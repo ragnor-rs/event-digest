@@ -19,8 +19,9 @@ import * as path from 'node:path';
 import dotenv from 'dotenv';
 
 import { fixturesDir, loadDetectionFixtures } from './fixtures';
+import { buildCacheVariant } from '../../src/cache-variant';
 import { parseArgs, getStepReasoningEffort } from '../../src/config';
-import { Cache, buildCacheVariant } from '../../src/data/cache';
+import { Cache } from '../../src/data/cache';
 import { GPT_MODEL, OpenAIClient } from '../../src/data/openai-client';
 import { SourceMessage } from '../../src/domain/entities';
 import { AICallOptions, IAIClient } from '../../src/domain/interfaces';

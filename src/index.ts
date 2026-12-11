@@ -3,8 +3,9 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { EventPipeline } from './application';
+import { buildCacheVariant } from './cache-variant';
 import { parseArgs } from './config';
-import { OpenAIClient, Cache, TelegramClient, ReportedEventsStore, buildCacheVariant } from './data';
+import { OpenAIClient, Cache, TelegramClient, ReportedEventsStore } from './data';
 import { EventPrinter, EventSender, IEventReporter } from './presentation';
 import { Logger, DebugWriter } from './shared';
 

@@ -1,6 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+/** The checkout this file belongs to: `evals/model/` is two levels below it. */
+const REPOSITORY_ROOT = path.resolve(__dirname, '..', '..');
+
 /**
  * Where the model evals keep their fixtures and their cache.
  *
@@ -16,7 +19,14 @@ export function fixturesDir(): string {
         '(see .env.example).'
     );
   }
-  return path.resolve(dir);
+  const resolved = path.resolve(dir);
+  // A directory inside the checkout would leave private message text one
+  // `git add -A` away from a commit, since nothing ignores it.
+  const relative = path.relative(REPOSITORY_ROOT, resolved);
+  if (relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))) {
+    throw new Error(`EVAL_FIXTURES_DIR (${resolved}) is inside the repository; point it at a directory outside it`);
+  }
+  return resolved;
 }
 
 /** The detection fixtures: one message each, labelled by whether it announces a single event. */
