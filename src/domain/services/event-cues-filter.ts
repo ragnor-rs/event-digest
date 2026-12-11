@@ -16,6 +16,25 @@ const SHORT_MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)';
  */
 const SHORT_FORM_DATE = new RegExp(`\\b(?:\\d{1,2}\\s+${SHORT_MONTH}|${SHORT_MONTH}\\.?\\s+\\d{1,2})\\b`, 'i');
 
+/**
+ * Dates written as numbers — "17.11", "23.12 16:00", "08.03.2026", "03.12." —
+ * which several channels use for every post and no keyword covers.
+ *
+ * The same shape is also a clock time written with a dot ("19.30") or a decimal
+ * price ("2.5 GEL"), so the pattern reads the second number as a month only
+ * where it is two digits from 01 to 12: "19.30" and "18.00" are not dates, and
+ * neither is "2.5". A number followed by a currency is a price whatever its
+ * shape, and one that runs on into further digits ("1.12.3", "3.10,5") is a
+ * version or a decimal rather than a date. What this still admits is a clock
+ * time whose minutes happen to be 01 to 12 ("19.05", "20.10"), which no text
+ * test can tell from the 19th of May.
+ */
+const NUMERIC_DATE = new RegExp(
+  '(?<![\\d.,])(?:0?[1-9]|[12]\\d|3[01])\\.(?:0[1-9]|1[0-2])(?:\\.(?:\\d{4}|\\d{2}))?(?!\\d|[.,]\\d)' +
+    '(?!\\s*(?:gel|lari|лари|лар|₾|\\$|€|usd|eur|руб|₽))',
+  'i'
+);
+
 export function hasEventCue(content: string, config: Config): boolean {
   const lowered = content.toLowerCase();
   for (const lang in config.eventMessageCues) {
@@ -25,7 +44,7 @@ export function hasEventCue(content: string, config: Config): boolean {
       }
     }
   }
-  return SHORT_FORM_DATE.test(content);
+  return SHORT_FORM_DATE.test(content) || NUMERIC_DATE.test(content);
 }
 
 export async function filterByEventCues(
