@@ -56,34 +56,41 @@ function tokenize(text: string): Set<string> {
 }
 
 /**
- * Words that say when an event is and what it costs, never which event it is.
+ * Words that say when an event is, what it costs or how its listing is laid out,
+ * never which event it is.
  *
  * Every line of an aggregator's roundup is written in one template — date, time,
  * name, place, price — so two lines naming different events still share the
  * month, the weekday, the year and the currency. In a one-line fragment those are
  * most of its tokens: "24 октября 2026, 21:00 — MGZAVREBI. ACADEMY. 70 GEL" and
  * "24–25 октября 2026, 21:00 — SHANNON GIBBONS QUARTET. TATUZA Jazz Club." share
- * 0.60 of their tokens and nothing that names either event.
+ * 0.60 of their tokens and nothing that names either event. A channel posting in
+ * one fixed layout ("⏱️ 19:00 📅 Thu, 3 Dec … 📢 Event Description 💰 Free")
+ * repeats its labels and short date forms the same way.
+ *
+ * The Russian forms are spelled out case by case rather than as open stems, since
+ * a stem matches names too: "март" would take "Мартвили" with it.
  */
 const SCHEDULE_AND_PRICE_WORD = new RegExp(
   '^(' +
     [
-      'январ\\p{L}*',
-      'феврал\\p{L}*',
-      'март\\p{L}*',
-      'апрел\\p{L}*',
-      'ма[йя]',
-      'июн\\p{L}*',
-      'июл\\p{L}*',
-      'август\\p{L}*',
-      'сентябр\\p{L}*',
-      'октябр\\p{L}*',
-      'ноябр\\p{L}*',
-      'декабр\\p{L}*',
+      'январ[ьяею]',
+      'феврал[ьяею]',
+      'март[аеу]?',
+      'апрел[ьяею]',
+      'ма[йяею]',
+      'июн[ьяею]',
+      'июл[ьяею]',
+      'август[аеу]?',
+      'сентябр[ьяею]',
+      'октябр[ьяею]',
+      'ноябр[ьяею]',
+      'декабр[ьяею]',
       'january',
       'february',
       'march',
       'april',
+      'may',
       'june',
       'july',
       'august',
@@ -91,13 +98,25 @@ const SCHEDULE_AND_PRICE_WORD = new RegExp(
       'october',
       'november',
       'december',
-      'понедельник\\p{L}*',
-      'вторник\\p{L}*',
+      'jan',
+      'feb',
+      'mar',
+      'apr',
+      'jun',
+      'jul',
+      'aug',
+      'sep',
+      'sept',
+      'oct',
+      'nov',
+      'dec',
+      'понедельник[аеу]?',
+      'вторник[аеу]?',
       'сред[аеуы]',
-      'четверг\\p{L}*',
-      'пятниц\\p{L}*',
-      'суббот\\p{L}*',
-      'воскресень\\p{L}*',
+      'четверг[аеу]?',
+      'пятниц[аеуы]',
+      'суббот[аеуы]',
+      'воскресень[еяю]',
       'monday',
       'tuesday',
       'wednesday',
@@ -105,20 +124,39 @@ const SCHEDULE_AND_PRICE_WORD = new RegExp(
       'friday',
       'saturday',
       'sunday',
+      'mon',
+      'tue',
+      'tues',
+      'wed',
+      'thu',
+      'thur',
+      'thurs',
+      'fri',
+      'sat',
+      'sun',
       'gel',
       'лари',
       'euro',
       'евро',
       'free',
       'бесплатно',
+      'event',
+      'description',
+      'details',
+      'tickets',
+      'registration',
+      'подробнее',
+      'билеты',
+      'регистрация',
     ].join('|') +
     ')$',
   'u'
 );
 
 /**
- * The tokens that can name an event: the content's tokens without the date, the
- * time, the price and any other token carrying a digit ("2026", "19", "3декабря2026").
+ * The tokens that can name an event: the content's tokens without the schedule,
+ * price and layout words above and any token carrying a digit ("2026", "19",
+ * "3декабря2026").
  */
 function identityTokens(tokens: Set<string>): Set<string> {
   return new Set([...tokens].filter((token) => !/\p{N}/u.test(token) && !SCHEDULE_AND_PRICE_WORD.test(token)));
@@ -180,6 +218,15 @@ const NEAR_IDENTICAL_CONTAINMENT = 0.9;
  */
 const SAME_TIME_CONTAINMENT = 0.35;
 
+/**
+ * Identity tokens two same-minute posts must share, whatever share of them that is.
+ *
+ * A one-line fragment can have two or three identity tokens, and one of them is
+ * often the city its template names ("TRUSO. Tbilisi" / "KAZBEGI. Tbilisi"), so a
+ * single shared word clears any ratio on its own. Two at least is a name.
+ */
+const MIN_SAME_TIME_SHARED_TOKENS = 2;
+
 interface Candidate {
   event: DigestEvent;
   contentTokens: Set<string>;
@@ -187,12 +234,14 @@ interface Candidate {
 }
 
 /**
- * Two fragments step 3 split out of one post, which are different events by that
- * step's own judgement: it splits a roundup into one message per event it lists.
- * Fragments share their parent's `originId` while each keeps a link of its own.
+ * Two different messages carved out of one source post: fragments step 3 split a
+ * roundup into, which are different events by that step's own judgement. Both
+ * carry the parent's `originId`, and their texts differ. The same post reaching
+ * the pipeline twice — fetched under two labels for one chat — also carries one
+ * `originId`, but with the same text, and is one event.
  */
 function splitFromOnePost(a: Candidate, b: Candidate): boolean {
-  return a.event.message.originId === b.event.message.originId && a.event.message.link !== b.event.message.link;
+  return a.event.message.originId === b.event.message.originId && a.event.message.content !== b.event.message.content;
 }
 
 /**
@@ -274,7 +323,11 @@ function isDuplicate(a: Candidate, b: Candidate): boolean {
   // the venue and the stated time can.
   if (sameVenue(a, b) && timesCompatible(a, b)) return true;
 
-  return sameStatedTime(a, b) && containment(a.identityTokens, b.identityTokens) >= SAME_TIME_CONTAINMENT;
+  return (
+    sameStatedTime(a, b) &&
+    sharedTokens(a.identityTokens, b.identityTokens) >= MIN_SAME_TIME_SHARED_TOKENS &&
+    containment(a.identityTokens, b.identityTokens) >= SAME_TIME_CONTAINMENT
+  );
 }
 
 /**
@@ -330,10 +383,16 @@ export async function deduplicateEvents(events: DigestEvent[], config: Config, l
     for (const candidate of ordered) {
       // Matching any member, not just the primary, lets a chain of successive
       // rewrites stay one event: the third post can resemble the second
-      // without still resembling the original announcement.
-      const existing = clusters.find((cluster) =>
-        [cluster.primary, ...cluster.duplicates].some((member) => isDuplicate(member, candidate))
-      );
+      // without still resembling the original announcement. A cluster already
+      // holding a sibling fragment of this candidate is not joined, since the
+      // chain would otherwise merge through a third post what the pair never may.
+      const existing = clusters.find((cluster) => {
+        const members = [cluster.primary, ...cluster.duplicates];
+        return (
+          !members.some((member) => splitFromOnePost(member, candidate)) &&
+          members.some((member) => isDuplicate(member, candidate))
+        );
+      });
       if (existing) {
         existing.duplicates.push(candidate);
         collapsed += 1;

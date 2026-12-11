@@ -71,14 +71,15 @@ function toDigestEvent(event: DedupEvent): DigestEvent {
  * Measured at 1.000 precision (38 of 38 merged pairs) and 0.745 recall (38 of
  * 51). The floors sit just under those figures so that the eval guards against
  * a loss and a fix shows as a rise. A single false merge takes precision to
- * 0.974 and still clears its floor; two do not.
+ * 0.974 (38/39) and still clears its floor; two take it to 0.950 (38/40), which
+ * does not.
  *
  * The 13 missed pairs are announcements of one event that neither share a
  * venue step 7 extracted nor state the same minute: a festival announced as a
  * weekend in one post and as a 16:00 start in another; a fragment against a
  * long original whose wording it does not reuse.
  */
-const PRECISION_FLOOR = 0.95;
+const PRECISION_FLOOR = 0.96;
 const RECALL_FLOOR = 0.72;
 
 test('deduplication merges the same event and nothing else', async () => {
