@@ -32,10 +32,9 @@ function matchesTimeslot(eventDate: Date, weeklyTimeslots: string[]): boolean {
 function isValidEventDateTime(
   eventDate: Date,
   messageDate: Date,
+  now: Date,
   timeKnown: boolean = true
 ): { valid: boolean; reason?: string } {
-  const now = new Date();
-
   // Check if the event is in the future relative to current time. An event with
   // no stated time is parked at noon, so comparing that against `now` would
   // retire it halfway through its own day — judge it by end of day instead.
@@ -100,6 +99,7 @@ function processCachedEvent(
   event: DigestEvent,
   cachedSchedule: CachedSchedule | null,
   config: Config,
+  now: Date,
   logger: Logger,
   debugEntries: DebugScheduleFilteringEntry[]
 ): DigestEvent | null {
@@ -136,7 +136,7 @@ function processCachedEvent(
       return null;
     }
 
-    const validation = isValidEventDateTime(eventDate, new Date(), timeKnown);
+    const validation = isValidEventDateTime(eventDate, event.message.timestamp, now, timeKnown);
     if (!validation.valid) {
       logger.verbose(`    ✗ Discarded: ${event.message.link} - ${validation.reason} (cached)`);
       debugEntries.push({
@@ -208,6 +208,7 @@ function processExtractedDateTime(
   prompt: string,
   result: string,
   config: Config,
+  now: Date,
   cache: ICache,
   logger: Logger,
   debugEntries: DebugScheduleFilteringEntry[],
@@ -266,7 +267,7 @@ function processExtractedDateTime(
 
     // Validate event date
     const messageDate = event.message.timestamp;
-    const validation = isValidEventDateTime(eventDate, messageDate, timeKnown);
+    const validation = isValidEventDateTime(eventDate, messageDate, now, timeKnown);
     if (!validation.valid) {
       logger.verbose(`    ✗ Discarded: ${event.message.link} - ${validation.reason}`);
       debugEntries.push({
@@ -349,11 +350,12 @@ function processExtractedDateTime(
  * Step 6: extracts each event's start and keeps the events that fall in the
  * user's timeslots.
  *
- * `today` is what the prompt names as the current date, against which the model
- * resolves a relative date ("tomorrow at 19:00"). It is the run's own date in
- * the pipeline; the schedule eval passes the date each fixture was taken, so a
- * fixture's label stays correct however long after its capture the eval runs.
- * Whether an event is already past is still judged against the real clock.
+ * `now` is the moment the run stands at: the prompt names its date as today,
+ * against which the model resolves a relative date ("tomorrow at 19:00"), and an
+ * event that started before it is dropped as past. It is the real clock in a
+ * digest run. The evals pin it — the schedule eval to the day each fixture was
+ * taken, the digest-recall eval to the end of its message window — so a label
+ * stays correct however long after its capture the eval runs.
  */
 export async function filterBySchedule(
   events: DigestEvent[],
@@ -362,7 +364,7 @@ export async function filterBySchedule(
   cache: ICache,
   debugEntries: DebugScheduleFilteringEntry[],
   logger: Logger,
-  today: Date = new Date()
+  now: Date = new Date()
 ): Promise<DigestEvent[]> {
   if (events.length === 0) {
     logger.log(`  No input on this step`);
@@ -382,7 +384,7 @@ export async function filterBySchedule(
       cacheHits++;
       if (cachedDateTime !== null) {
         // Re-validate against current time and schedule
-        const processedEvent = processCachedEvent(event, cachedDateTime, config, logger, debugEntries);
+        const processedEvent = processCachedEvent(event, cachedDateTime, config, now, logger, debugEntries);
         if (processedEvent) {
           scheduledEvents.push(processedEvent);
         } else if (!debugEntries.some((e) => e.message.link === event.message.link)) {
@@ -434,7 +436,7 @@ export async function filterBySchedule(
       .join('\n\n');
 
     const prompt = config
-      .scheduleExtractionPrompt!.replace('{{TODAY_DATE}}', today.toDateString())
+      .scheduleExtractionPrompt!.replace('{{TODAY_DATE}}', now.toDateString())
       .replace('{{MESSAGES}}', messagesText);
 
     const result = await aiClient.call(prompt, {
@@ -478,6 +480,7 @@ export async function filterBySchedule(
               prompt,
               result,
               config,
+              now,
               cache,
               logger,
               debugEntries,

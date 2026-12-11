@@ -18,7 +18,11 @@
     "eval:schedule": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/schedule-extraction.ts",
     "eval:schedule:seed": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-schedule-extraction.ts",
     "eval:location": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/location-matching.ts",
-    "eval:location:seed": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-location-matching.ts"
+    "eval:location:seed": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-location-matching.ts",
+    "eval:interests": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/interest-matching.ts",
+    "eval:interests:seed": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-interest-matching.ts",
+    "eval:recall": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/digest-recall.ts",
+    "eval:recall:seed": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-digest-recall.ts"
   },
   "dependencies": {
     "@types/js-yaml": "^4.0.9",

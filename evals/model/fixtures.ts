@@ -152,3 +152,101 @@ export function loadLocationFixtures(dir: string): LocationFixture[] {
     return undefined;
   });
 }
+
+/** The interest fixtures: one event announcement each, labelled with the configured interests it should match. */
+export const INTEREST_FIXTURES_FILE = 'interest-matching.json';
+
+export interface InterestFixture {
+  link: string;
+  /** When the message was posted, as an ISO instant */
+  timestamp: string;
+  content: string;
+  /** The label: every configured interest, by its name in `userInterests`, that the event should match */
+  interests: string[];
+}
+
+/** Reads and checks the interest fixtures. */
+export function loadInterestFixtures(dir: string): InterestFixture[] {
+  return readFixtures<InterestFixture>(dir, INTEREST_FIXTURES_FILE, 'npm run eval:interests:seed', (f) => {
+    if (typeof f.content !== 'string') return 'no content';
+    if (typeof f.timestamp !== 'string' || Number.isNaN(new Date(f.timestamp).getTime())) return 'bad timestamp';
+    if (!Array.isArray(f.interests) || f.interests.some((i) => typeof i !== 'string')) {
+      return 'interests is not a list of names';
+    }
+    if (new Set(f.interests).size !== f.interests.length) return 'an interest is named twice';
+    return undefined;
+  });
+}
+
+/** The digest-recall window: a frozen run's input and the events its owner wants out of it. */
+export const DIGEST_WINDOW_FILE = 'digest-recall.json';
+
+export interface WindowMessage {
+  link: string;
+  /** When the message was posted, as an ISO instant */
+  timestamp: string;
+  content: string;
+  /** What the pipeline stamps on a fetched message as its source; step 7 reads it as a weak hint */
+  source?: string;
+}
+
+/**
+ * One event the owner wants in the digest, identified by the post that
+ * announces it. A roundup post announces several, so `contains` picks the one
+ * meant: a fragment step 3 split out of `link` counts only when its text holds
+ * that phrase, compared case-insensitively. Fragment numbers are not used, since
+ * they depend on the model's split and can move when the split is re-asked.
+ */
+export interface WantedEvent {
+  link: string;
+  contains?: string;
+  /** What the event is, for the reader of a report; never compared */
+  note: string;
+}
+
+export interface DigestWindow {
+  /** The moment the run stands at, as an ISO instant: step 6 dates relative posts against it and drops what is past */
+  now: string;
+  messages: WindowMessage[];
+  wanted: WantedEvent[];
+}
+
+/** Reads and checks the digest-recall window, failing on a malformed, duplicated or dangling entry. */
+export function loadDigestWindow(dir: string): DigestWindow {
+  const file = path.join(dir, DIGEST_WINDOW_FILE);
+  if (!fs.existsSync(file)) {
+    throw new Error(`No window at ${file}. Seed it with \`npm run eval:recall:seed\`.`);
+  }
+  const window = JSON.parse(fs.readFileSync(file, 'utf8')) as DigestWindow;
+  const malformed = (problem: string): Error => new Error(`Malformed window in ${file}: ${problem}`);
+  if (typeof window.now !== 'string' || Number.isNaN(new Date(window.now).getTime())) {
+    throw malformed('now is not an instant');
+  }
+  if (!Array.isArray(window.messages) || !Array.isArray(window.wanted)) {
+    throw malformed('messages and wanted must be lists');
+  }
+  const links = new Set<string>();
+  for (const m of window.messages) {
+    if (typeof m.link !== 'string' || typeof m.content !== 'string')
+      throw malformed('a message lacks a link or content');
+    if (typeof m.timestamp !== 'string' || Number.isNaN(new Date(m.timestamp).getTime())) {
+      throw malformed(`${m.link} has a bad timestamp`);
+    }
+    if (m.source !== undefined && typeof m.source !== 'string') throw malformed(`${m.link} has a bad source`);
+    if (links.has(m.link)) throw malformed(`${m.link} appears twice`);
+    links.add(m.link);
+  }
+  const seen = new Set<string>();
+  for (const w of window.wanted) {
+    if (typeof w.link !== 'string' || typeof w.note !== 'string')
+      throw malformed('a wanted event lacks a link or note');
+    if (!links.has(w.link)) throw malformed(`wanted ${w.link} is not a message in the window`);
+    if (w.contains !== undefined && (typeof w.contains !== 'string' || w.contains.trim() === '')) {
+      throw malformed(`wanted ${w.link} has an empty or non-text contains`);
+    }
+    const key = `${w.link}|${w.contains ?? ''}`;
+    if (seen.has(key)) throw malformed(`wanted ${key} appears twice`);
+    seen.add(key);
+  }
+  return window;
+}
