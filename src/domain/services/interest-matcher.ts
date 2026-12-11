@@ -26,9 +26,10 @@ export async function filterByInterests(
   logger.verbose('  Processing cache...');
 
   for (const event of events) {
-    const cachedInterests = cache.getMatchingInterestsCache(event.message.link, config.userInterests);
-    if (cachedInterests !== undefined) {
+    const cachedAnswer = cache.getMatchingInterestsCache(event.message.link, config.userInterests);
+    if (cachedAnswer !== undefined) {
       cacheHits++;
+      const cachedInterests = cachedAnswer.filter((m) => m.confidence >= config.minInterestConfidence);
       if (cachedInterests.length > 0) {
         matchedEvents.push({
           ...event,
@@ -192,6 +193,16 @@ export async function filterByInterests(
         confidence: m.confidence,
       }));
 
+      // The store holds every match the model named against a real interest,
+      // below the threshold too, so retuning minInterestConfidence re-judges
+      // cached events on read instead of serving a decision taken at another one.
+      cache.cacheMatchingInterests(
+        event.message.link,
+        [...interestMatchesWithNames, ...lowConfidenceMatches],
+        config.userInterests,
+        false
+      );
+
       if (interestMatchesWithNames.length > 0) {
         // The event survives on its other matches, so only the matches were dropped.
         if (lowConfidenceMatches.length > 0) {
@@ -203,7 +214,6 @@ export async function filterByInterests(
           ...event,
           interest_matches: interestMatchesWithNames,
         });
-        cache.cacheMatchingInterests(event.message.link, interestMatchesWithNames, config.userInterests, false);
 
         debugEntries.push({
           message: {
@@ -228,7 +238,6 @@ export async function filterByInterests(
               ? 'all matches had invalid indices'
               : 'no valid interests parsed from response';
         logger.verbose(`    ✗ Discarded: ${event.message.link} - ${reason}`);
-        cache.cacheMatchingInterests(event.message.link, [], config.userInterests, false);
         debugEntries.push({
           message: {
             timestamp: event.message.timestamp,

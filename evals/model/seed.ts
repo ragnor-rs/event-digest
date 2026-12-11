@@ -7,6 +7,9 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { parseArgs } from '../../src/config';
+import { Config } from '../../src/config/types';
+
 export interface CachedMessage {
   timestamp: string;
   content: string;
@@ -16,6 +19,29 @@ export interface CachedMessage {
 export function argValue(name: string): string | undefined {
   const index = process.argv.indexOf(name);
   return index === -1 ? undefined : process.argv[index + 1];
+}
+
+/**
+ * The pipeline's configuration, for a seed that reads it. `parseArgs` rejects
+ * an option it does not know, so the seed's own options — each followed by its
+ * value — are taken out of the command line it is shown.
+ */
+export function pipelineConfig(seedOptions: string[]): Config {
+  const argv = process.argv;
+  const kept = argv.slice(0, 2);
+  for (let i = 2; i < argv.length; i++) {
+    if (seedOptions.includes(argv[i])) {
+      i++;
+    } else {
+      kept.push(argv[i]);
+    }
+  }
+  process.argv = kept;
+  try {
+    return parseArgs();
+  } finally {
+    process.argv = argv;
+  }
 }
 
 /** A `--<name>` option that has to be a positive whole number, or its default. */

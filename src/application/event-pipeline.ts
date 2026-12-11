@@ -1,5 +1,5 @@
 import { Config } from '../config/types';
-import { DigestEvent } from '../domain/entities';
+import { DigestEvent, SourceMessage } from '../domain/entities';
 import { IAIClient, ICache, IMessageSource } from '../domain/interfaces';
 import {
   filterByEventCues,
@@ -23,6 +23,27 @@ import {
   DebugEventDescriptionEntry,
 } from '../shared/types';
 
+/**
+ * The steps whose output an observer is shown, numbered as the pipeline logs
+ * them. Step 1's output is the fetched window, and every later step's is what
+ * survived it.
+ */
+export type PipelineStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+
+export interface PipelineOptions {
+  /**
+   * The moment the run stands at, which step 6 dates relative posts against and
+   * drops past events by. The real clock unless pinned, as an eval over a fixed
+   * message window pins it to that window's end.
+   */
+  now?: Date;
+  /**
+   * Shown each step's output as it completes: the messages after steps 1-3, the
+   * surviving events after 4-10. Lets a caller name the step an event left at.
+   */
+  onStepOutput?: (step: PipelineStep, output: SourceMessage[] | DigestEvent[]) => void;
+}
+
 export class EventPipeline {
   constructor(
     private config: Config,
@@ -30,8 +51,13 @@ export class EventPipeline {
     private cache: ICache,
     private messageSource: IMessageSource,
     private debugWriter: DebugWriter,
-    private logger: Logger
+    private logger: Logger,
+    private options: PipelineOptions = {}
   ) {}
+
+  private report(step: PipelineStep, output: SourceMessage[] | DigestEvent[]): void {
+    this.options.onStepOutput?.(step, output);
+  }
 
   async execute(): Promise<DigestEvent[]> {
     try {
@@ -43,11 +69,13 @@ export class EventPipeline {
         this.config.maxGroupMessages,
         this.config.maxChannelMessages
       );
+      this.report(1, allMessages);
       this.logger.log('');
 
       // Step 2: Filter by event cues
       this.logger.log(`Step 2/10: Filtering ${allMessages.length} messages by event cues...`);
       const eventCueMessages = await filterByEventCues(allMessages, this.config, this.logger);
+      this.report(2, eventCueMessages);
       this.logger.log('');
 
       // Step 3: Split roundup posts into one message per event, so detection is
@@ -62,6 +90,7 @@ export class EventPipeline {
         debugDigestSplitting,
         this.logger
       );
+      this.report(3, splitMessages);
       if (this.config.writeDebugFiles) {
         this.debugWriter.writeDigestSplitting(debugDigestSplitting);
       }
@@ -78,6 +107,7 @@ export class EventPipeline {
         debugEventDetection,
         this.logger
       );
+      this.report(4, events);
       if (this.config.writeDebugFiles) {
         this.debugWriter.writeEventDetection(debugEventDetection);
       }
@@ -94,6 +124,7 @@ export class EventPipeline {
         debugTypeClassification,
         this.logger
       );
+      this.report(5, classifiedEvents);
       debugTypeClassification.forEach((entry) => this.debugWriter.addTypeClassificationEntry(entry));
       this.logger.log('');
 
@@ -106,8 +137,10 @@ export class EventPipeline {
         this.aiClient,
         this.cache,
         debugScheduleFiltering,
-        this.logger
+        this.logger,
+        this.options.now
       );
+      this.report(6, scheduledEvents);
       debugScheduleFiltering.forEach((entry) => this.debugWriter.addScheduleFilteringEntry(entry));
       this.logger.log('');
 
@@ -123,6 +156,7 @@ export class EventPipeline {
         debugLocationFiltering,
         this.logger
       );
+      this.report(7, locatedEvents);
       debugLocationFiltering.forEach((entry) => this.debugWriter.addLocationFilteringEntry(entry));
       this.logger.log('');
 
@@ -137,6 +171,7 @@ export class EventPipeline {
         debugInterestMatching,
         this.logger
       );
+      this.report(8, matchedEvents);
       debugInterestMatching.forEach((entry) => this.debugWriter.addInterestMatchingEntry(entry));
       this.logger.log('');
 
@@ -144,6 +179,7 @@ export class EventPipeline {
       // describer spends AI calls on copies that are about to be merged away
       this.logger.log(`Step 9/10: Deduplicating ${matchedEvents.length} events...`);
       const uniqueEvents = await deduplicateEvents(matchedEvents, this.config, this.logger);
+      this.report(9, uniqueEvents);
       this.logger.log('');
 
       // Step 10: Generate event descriptions
@@ -157,6 +193,7 @@ export class EventPipeline {
         debugEventDescription,
         this.logger
       );
+      this.report(10, describedEvents);
       debugEventDescription.forEach((entry) => this.debugWriter.addEventDescriptionEntry(entry));
       this.logger.log('');
 
