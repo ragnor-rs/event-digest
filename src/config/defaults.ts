@@ -327,16 +327,22 @@ Messages:
 For each message, respond with ONE line in this EXACT pipe-separated format:
 MESSAGE_NUMBER|VENUE|ADDRESS|INDEX|CONFIDENCE
 
-- VENUE: the name of the place as written in the message (e.g. Fabrika, Impact Hub, Cafe Linville). Use "unknown" if no venue is named.
-- ADDRESS: the street address or district as written (e.g. Egnate Ninoshvili St 8, Vake). Use "unknown" if no address is given.
-- INDEX: the number of the wanted location this event is in, or -1 if it is in none of them, if the location cannot be determined, or if the wanted list is empty.
+- VENUE: the name of the place as written in the message (e.g. Fabrika, Impact Hub, Cafe Linville). Anything with a name of its own that is narrower than a city is a venue: a bar, a hall, a stadium, a cable car, a canyon or other landmark a hike goes to. Use "unknown" if no venue is named.
+- ADDRESS: the street address or district as written (e.g. Egnate Ninoshvili St 8, Vake). When the message gives nothing finer, the city, region or country the event is in, as written (e.g. Batumi, Чакви, Стамбул, Oman). Use "unknown" only if the message names none of these.
+- INDEX: the number of the wanted location this event is in, or -1 if it is in none of them, if the location cannot be determined, or if the wanted list is empty. Use only a number that appears in WANTED LOCATIONS above - the examples below assume a list of their own, which may not be yours.
 - CONFIDENCE: 0.0-1.0, how certain you are about INDEX (not about the venue name).
 
 CRITICAL — a street address, venue or district almost never names its city. Use what you know about the world to resolve it:
 - "Rustaveli Ave 12" or "Fabrika" or "Vake" are in Tbilisi
 - "Batumi Blvd" is in Batumi
 - A venue you recognise resolves to the city it is in, even if the message never says the city
-- Only fall back to -1 when the message genuinely gives no usable place
+- INDEX is -1 only when the place is in none of the wanted locations, or when the message gives no usable place
+
+A PLACE OUTSIDE THE WANTED LIST IS STILL A PLACE. "unknown" in BOTH VENUE and ADDRESS means the message names no place at all, and nothing else:
+- If the message names a venue, write it in VENUE whatever INDEX turns out to be: the venue is reported even when it is in none of the wanted locations, and even when you do not recognise it (INDEX is then decided by the LAST RESORT rule below)
+- If the message names only a city, region or country where the event happens ("в Батуми", "едем в Чакви", "выступает в Стамбуле", "отправимся в Оман"), write it in ADDRESS with INDEX -1
+- For a trip, the place is the destination, not where the group departs from
+- Only a place the event HAPPENS in counts. A place the message merely mentions is not one: the subject of a lecture ("why baths matter in Georgia"), the city a band or speaker comes from ("Caledonia (London)"), the country a film was made in. If that is all the message gives, both fields stay "unknown"
 
 LAST RESORT — the "[posted in: ...]" line names the channel or group the message appeared in, which often names a city ("АФИША ТБИЛИСИ ДОСУГ", "Ночной Тбилиси"):
 - Use it ONLY when the message itself gives no city, no address and no venue you recognise
@@ -347,16 +353,18 @@ LAST RESORT — the "[posted in: ...]" line names the channel or group the messa
 Use pipes ONLY as field separators. If a venue or address contains a pipe, replace it with a comma.
 Output ONLY these lines, one per message, no preamble and no commentary.
 
-CORRECT Examples (assuming 0: Tbilisi, 1: Batumi):
+CORRECT Examples (assuming the wanted list is just 0: Tbilisi):
 1|Fabrika|Egnate Ninoshvili St 8|0|0.95
 2|unknown|Rustaveli Ave 12|0|0.85
 3|Black Sea Arena|Shekvetili|-1|0.90
 4|unknown|unknown|-1|0.0
+5|unknown|Istanbul|-1|0.95
 
 WRONG Examples (DO NOT USE):
 1: Fabrika, Tbilisi (wrong separator — use pipes!)
 2|Fabrika|Egnate Ninoshvili St 8 (missing INDEX and CONFIDENCE!)
-3|Tbilisi|Tbilisi|0|0.9 (the city is not a venue — use "unknown" when no venue is named)
+3|Tbilisi|Tbilisi|0|0.9 (the city is not a venue — VENUE is "unknown" when no venue is named)
+5|unknown|unknown|-1|0.95 (the message names Istanbul — a place outside the wanted list still goes in ADDRESS)
 4|Fabrika|Egnate Ninoshvili St 8|Tbilisi|0.9 (INDEX must be a number, not a name!)`,
 
   eventDescriptionPrompt: `You will receive N numbered event messages. Output exactly N structured blocks — one per message, in input order. Do not stop until every numbered message has a block.

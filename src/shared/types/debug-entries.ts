@@ -73,6 +73,11 @@ export interface DebugLocationFilteringEntry {
   event_type: string;
   ai_prompt: string;
   ai_response: string;
+  /**
+   * Set when the event was asked about twice: the first reply, which gave no
+   * usable line for it. `ai_prompt` and `ai_response` are then the second asking's.
+   */
+  first_ai_response?: string;
   extracted_venue: string;
   extracted_address: string;
   /** Which configured location this fell in; empty when none matched */
