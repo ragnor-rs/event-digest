@@ -9,7 +9,9 @@ import { DEFAULT_CONFIG } from '../src/config/defaults';
 import { Config } from '../src/config/types';
 import { Cache } from '../src/data/cache';
 import { TelegramClient } from '../src/data/telegram-client';
-import { SourceMessage } from '../src/domain/entities';
+import { AttendanceMode, DigestEvent, SourceMessage } from '../src/domain/entities';
+import { IAIClient } from '../src/domain/interfaces';
+import { filterByLocation } from '../src/domain/services/location-matcher';
 import { Logger } from '../src/shared/logger';
 
 /**
@@ -201,4 +203,56 @@ test('messages served from the cache after a failed fetch still carry the title'
 
   assert.equal(messages.length, 1);
   assert.deepEqual(sources(messages), [TITLE]);
+});
+
+/**
+ * The title reaching the prompt is not enough on its own: step 7 caches its
+ * answer per message, and an answer given while the hint read "@handle" would
+ * go on being served after the hint became the title. The source is therefore
+ * part of the step's key, and a changed hint asks again.
+ */
+test('step 7 does not serve an answer given under one source to the same post under another', async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'source-key-'));
+  const config = {
+    ...DEFAULT_CONFIG,
+    locationFilter: ['Tbilisi'],
+    includeEventsWithoutLocation: true,
+  } as unknown as Config;
+  const logger = new SilentLogger(false);
+  const cache = new Cache(logger, buildCacheVariant(config), cacheDir);
+  const post = (source: string | undefined): DigestEvent => ({
+    message: {
+      timestamp: new Date(2026, 11, 1, 9),
+      content: 'Quiz at Woody',
+      link: 'https://t.me/batumi_events/1',
+      originId: 'https://t.me/c/1897652396/1',
+      source,
+    },
+    event_type_classification: { type: AttendanceMode.OFFLINE, confidence: 1 },
+  });
+  const prompts: string[] = [];
+  // The scripted model places the bar by the hint alone, as the real one has to.
+  const client: IAIClient = {
+    call: async (prompt) => {
+      prompts.push(prompt);
+      return prompt.includes(`[posted in: ${TITLE}]`) ? '1|Woody|unknown|-1|0.75' : '1|Woody|unknown|0|0.9';
+    },
+  };
+  const kept = async (source: string | undefined): Promise<number> =>
+    (await filterByLocation([post(source)], config, client, cache, [], logger)).length;
+
+  try {
+    assert.equal(await kept(HANDLE), 1, 'under the handle the bar is taken for a Tbilisi one');
+    assert.equal(await kept(TITLE), 0, 'under the title the same post is asked again, and discarded');
+    assert.equal(prompts.length, 2);
+    assert.equal(await kept(TITLE), 0);
+    assert.equal(await kept(HANDLE), 1);
+    assert.equal(prompts.length, 2, 'each source keeps its own answer; neither is asked twice');
+
+    assert.equal(await kept(undefined), 1);
+    assert.equal(prompts.length, 3, 'a message with no source has an answer of its own');
+    assert.ok(!prompts[2].includes(`[posted in: ${TITLE}]`) && !prompts[2].includes(`[posted in: ${HANDLE}]`));
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
 });

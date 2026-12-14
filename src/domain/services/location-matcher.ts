@@ -118,7 +118,7 @@ export async function filterByLocation(
   logger.verbose('  Processing cache...');
 
   for (const event of events) {
-    const cachedLocation = cache.getEventLocationCache(event.message.link, config.locationFilter);
+    const cachedLocation = cache.getEventLocationCache(event.message.link, config.locationFilter, event.message.source);
     if (cachedLocation !== undefined) {
       cacheHits++;
       const kept = applyLocationPolicy(
@@ -264,7 +264,13 @@ export async function filterByLocation(
             ? { venue, address, matched_location: matchedLocation, confidence }
             : null;
 
-        cache.cacheEventLocation(chunk[messageIdx].message.link, location, config.locationFilter, false);
+        cache.cacheEventLocation(
+          chunk[messageIdx].message.link,
+          location,
+          config.locationFilter,
+          false,
+          chunk[messageIdx].message.source
+        );
         processedIndices.add(messageIdx);
 
         const kept = applyLocationPolicy(
@@ -330,7 +336,13 @@ export async function filterByLocation(
       if (!processedIndices.has(idx)) {
         logger.verbose(`    WARNING: ${chunk[idx].message.link} - no location returned`);
         if (result) {
-          cache.cacheEventLocation(chunk[idx].message.link, null, config.locationFilter, false);
+          cache.cacheEventLocation(
+            chunk[idx].message.link,
+            null,
+            config.locationFilter,
+            false,
+            chunk[idx].message.source
+          );
         }
         const kept = applyLocationPolicy(
           chunk[idx],
