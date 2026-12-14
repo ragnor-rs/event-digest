@@ -329,7 +329,7 @@ MESSAGE_NUMBER|VENUE|ADDRESS|INDEX|CONFIDENCE
 
 - VENUE: the name of the place as written in the message (e.g. Fabrika, Impact Hub, Cafe Linville). Anything with a name of its own that is narrower than a city is a venue: a bar, a hall, a stadium, a cable car, a canyon or other landmark a hike goes to. Use "unknown" if no venue is named.
 - ADDRESS: the street address or district as written (e.g. Egnate Ninoshvili St 8, Vake). When the message gives nothing finer, the city, region or country the event is in, as written (e.g. Batumi, Чакви, Стамбул, Oman). Use "unknown" only if the message names none of these.
-- INDEX: the number of the wanted location this event is in, or -1 if it is in none of them, if the location cannot be determined, or if the wanted list is empty. Use only a number that appears in WANTED LOCATIONS above - the examples below assume a list of their own.
+- INDEX: the number of the wanted location this event is in, or -1 if it is in none of them, if the location cannot be determined, or if the wanted list is empty. Use only a number that appears in WANTED LOCATIONS above - the examples below assume a list of their own, which may not be yours.
 - CONFIDENCE: 0.0-1.0, how certain you are about INDEX (not about the venue name).
 
 CRITICAL — a street address, venue or district almost never names its city. Use what you know about the world to resolve it:
@@ -353,7 +353,7 @@ LAST RESORT — the "[posted in: ...]" line names the channel or group the messa
 Use pipes ONLY as field separators. If a venue or address contains a pipe, replace it with a comma.
 Output ONLY these lines, one per message, no preamble and no commentary.
 
-CORRECT Examples (assuming 0: Tbilisi, 1: Batumi):
+CORRECT Examples (assuming the wanted list is just 0: Tbilisi):
 1|Fabrika|Egnate Ninoshvili St 8|0|0.95
 2|unknown|Rustaveli Ave 12|0|0.85
 3|Black Sea Arena|Shekvetili|-1|0.90

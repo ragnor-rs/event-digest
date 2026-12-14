@@ -9,6 +9,9 @@ import { IAIClient, ICache } from '../interfaces';
 /** What the model emits for a field it could not fill */
 const UNKNOWN_FIELD = 'unknown';
 
+/** What a debug entry records as the reply when the model returned nothing */
+const NO_RESPONSE = '[NO RESPONSE]';
+
 /** Fields per response line: MESSAGE_NUMBER|VENUE|ADDRESS|INDEX|CONFIDENCE */
 const RESPONSE_FIELD_COUNT = 5;
 
@@ -42,7 +45,8 @@ function applyLocationPolicy(
   config: Config,
   logger: Logger,
   debugEntries: DebugLocationFilteringEntry[],
-  cached: boolean
+  cached: boolean,
+  firstAiResponse?: string
 ): DigestEvent | null {
   const suffix = cached ? ' (cached)' : '';
   const base = {
@@ -55,6 +59,7 @@ function applyLocationPolicy(
     matched_location: location?.matched_location ?? '',
     confidence: location?.confidence ?? 0,
     cached,
+    ...(firstAiResponse !== undefined && { first_ai_response: firstAiResponse }),
   };
 
   const discard = (reason: string): null => {
@@ -149,17 +154,22 @@ export async function filterByLocation(
       ? config.locationFilter.map((location, idx) => `${idx}: ${location}`).join('\n')
       : '(none — extract only, always answer -1)';
 
-  // A batch is asked at most twice: `reAsk` marks the second asking, made up of
-  // the events whose line the first reply left out or made unusable.
-  const chunks: Array<{ events: DigestEvent[]; reAsk: boolean }> = createBatches(
+  // A batch is asked at most twice. The second asking is made up of the events
+  // the first reply gave no usable line for, and carries that reply so their
+  // debug entries can show what was unusable about it.
+  const chunks: Array<{ events: DigestEvent[]; firstReply?: string }> = createBatches(
     uncachedEvents,
     config.locationExtractionBatchSize
-  ).map((batch) => ({ events: batch, reAsk: false }));
+  ).map((batch) => ({ events: batch }));
+  const batchCount = chunks.length;
 
   for (let i = 0; i < chunks.length; i++) {
-    const { events: chunk, reAsk } = chunks[i];
+    const { events: chunk, firstReply } = chunks[i];
+    const reAsk = firstReply !== undefined;
     logger.verbose(
-      `  Processing batch ${i + 1}/${chunks.length} (${chunk.length} events${reAsk ? ', asked again' : ''})...`
+      reAsk
+        ? `  Asking again for ${chunk.length} events left without a usable answer...`
+        : `  Processing batch ${i + 1}/${batchCount} (${chunk.length} events)...`
     );
 
     // The source is named on its own line rather than inlined, so the model can
@@ -265,7 +275,8 @@ export async function filterByLocation(
           config,
           logger,
           debugEntries,
-          false
+          false,
+          firstReply
         );
         if (kept) {
           locatedEvents.push(kept);
@@ -294,24 +305,27 @@ export async function filterByLocation(
       }
     }
 
-    // A line the model left out of an otherwise good answer, or wrote in a form
-    // that could not be read, is not the model saying "this post names no
-    // place" — and reading it as that keeps the event, since a placeless event
-    // survives under includeEventsWithoutLocation. So those events are asked
-    // once more, as a batch of their own, before the reading below applies.
+    // A line the model left out of an otherwise good answer, a line written in
+    // a form that could not be read, and a reply that came back empty are none
+    // of them the model saying "this post names no place" — and reading them as
+    // that keeps the event, since a placeless event survives under
+    // includeEventsWithoutLocation. So those events are asked once more, as a
+    // batch of their own, before the reading below applies.
     const unanswered = chunk.filter((_, idx) => !processedIndices.has(idx));
-    if (result && !reAsk && unanswered.length > 0) {
+    if (!reAsk && unanswered.length > 0) {
       logger.verbose(`    WARNING: ${unanswered.length} of ${chunk.length} events got no usable line; asking again`);
-      chunks.push({ events: unanswered, reAsk: true });
+      chunks.push({ events: unanswered, firstReply: result || NO_RESPONSE });
       cache.save();
       continue;
     }
 
-    // Events the AI skipped twice are treated as "no location stated" and
-    // cached as such, so the run stays deterministic instead of re-asking every
-    // time — but an empty reply is a transient failure, and caching the whole
-    // batch as location-less would permanently discard venues the next run
-    // would have extracted.
+    // Events left unanswered twice are treated as "no location stated". Where
+    // the second reply had content, that reading is cached, so the run stays
+    // deterministic instead of re-asking every time: the stored `null` then
+    // stands for "asked twice, never answered" as well as for the model's own
+    // "no place". An empty second reply is a transient failure and is not
+    // cached — caching the batch as location-less would permanently discard
+    // venues the next run would have extracted.
     for (let idx = 0; idx < chunk.length; idx++) {
       if (!processedIndices.has(idx)) {
         logger.verbose(`    WARNING: ${chunk[idx].message.link} - no location returned`);
@@ -322,11 +336,12 @@ export async function filterByLocation(
           chunk[idx],
           null,
           prompt,
-          result || '[NO RESPONSE]',
+          result || NO_RESPONSE,
           config,
           logger,
           debugEntries,
-          false
+          false,
+          firstReply
         );
         if (kept) {
           locatedEvents.push(kept);
