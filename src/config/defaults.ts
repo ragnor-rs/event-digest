@@ -244,14 +244,18 @@ OFFLINE (0):
 - Map links
 - Keywords: office, venue, restaurant, bar, location, address
 
-ONLINE (1):
-- Only virtual meeting links (Zoom, Google Meet, etc.)
-- Explicit "online only" or "webinar"
-- No physical location mentioned
+ONLINE (1) - only when the message itself states that the event is attended online:
+- Virtual meeting links (Zoom, Google Meet, etc.) as the way to attend
+- Explicit "online", "онлайн", "webinar", "вебинар", a livestream or broadcast as the way to attend
 
 HYBRID (2):
 - Both physical location AND online access explicitly mentioned
 - Both attendance options clearly available
+
+NO PLACE AND NO FORMAT:
+- A message that names no place and states no online format is OFFLINE (0). Saying nothing about a place is not evidence that an event is online: a short listing - one line of a roundup giving a date, a time and a title - names no venue because it is short, not because the event is virtual
+- Give such a message the confidence you have that it is not online, not your uncertainty about where it takes place
+- Tickets sold or registration taken online do not make an event online; only attending online does
 
 Messages:
 {{MESSAGES}}

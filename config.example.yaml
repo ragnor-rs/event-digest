@@ -416,8 +416,9 @@ weeklyTimeslots:
 # eventTypeClassificationPrompt: |
 #   Classify events: 0=offline (physical location), 1=online (virtual only), 2=hybrid (both).
 #   OFFLINE: physical addresses, venues, map links
-#   ONLINE: only virtual links, no physical location
+#   ONLINE: only when the post says it is attended online (a virtual link, "online", "webinar")
 #   HYBRID: both physical and online options mentioned
+#   A post naming no place and no online format is OFFLINE: silence about a place is not evidence of online
 #   {{MESSAGES}}
 #   Format: MESSAGE_NUMBER:INDEX:CONFIDENCE
 #   Example: 1:0:0.95
