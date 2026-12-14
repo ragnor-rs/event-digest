@@ -339,7 +339,7 @@ CRITICAL — a street address, venue or district almost never names its city. Us
 - INDEX is -1 only when the place is in none of the wanted locations, or when the message gives no usable place
 
 A PLACE OUTSIDE THE WANTED LIST IS STILL A PLACE. "unknown" in BOTH VENUE and ADDRESS means the message names no place at all, and nothing else:
-- If the message names a venue, write it in VENUE whatever INDEX turns out to be: the venue is reported even when it is in none of the wanted locations, and even when you do not recognise it (INDEX is then decided by the LAST RESORT rule below)
+- If the message names a venue, write it in VENUE whatever INDEX turns out to be: the venue is reported even when it is in none of the wanted locations, and even when you do not recognise it (INDEX is then decided by the two rules below: FROM A ROUNDUP when the message has a roundup that states a city for it, and LAST RESORT otherwise)
 - If the message names only a city, region or country where the event happens ("в Батуми", "едем в Чакви", "выступает в Стамбуле", "отправимся в Оман"), write it in ADDRESS with INDEX -1
 - For a trip, the place is the destination, not where the group departs from
 - Only a place the event HAPPENS in counts. A place the message merely mentions is not one: the subject of a lecture ("why baths matter in Georgia"), the city a band or speaker comes from ("Caledonia (London)"), the country a film was made in. If that is all the message gives, both fields stay "unknown"
@@ -350,7 +350,7 @@ FROM A ROUNDUP — a message marked "[from the roundup above]" is one entry spli
 - The heading outranks what a venue's name suggests: venues in different cities share names (a Sheraton, a Radisson, a "Music Point"). Only a city or address written in the entry itself outranks the heading
 - VENUE comes from the entry itself, and so does a street address. Never take either from another entry of the roundup. The heading's city is the one thing ADDRESS may take from outside the entry
 - The roundup is context only. Its own numbering, lines and lists are not messages: answer once for each numbered message after it and for nothing else
-- A roundup stating no city for the entry changes nothing
+- A roundup stating no city for the entry changes nothing: decide as for any other message, LAST RESORT included
 
 LAST RESORT — the "[posted in: ...]" line names the channel or group the message appeared in, which often names a city ("АФИША ТБИЛИСИ ДОСУГ", "Ночной Тбилиси"):
 - Use it ONLY when the message itself gives no city, no address and no venue you recognise

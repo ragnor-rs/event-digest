@@ -407,6 +407,14 @@ export async function filterByLocation(
     cache.save();
   }
 
+  // Back into the order they came in. Answers arrive cached first and then
+  // batch by batch, and the batches are grouped by roundup, so without this the
+  // order handed to step 9 would depend on which posts were digests and on what
+  // an earlier run had cached. Step 9 breaks a tie between postings of one
+  // timestamp by the order it is given.
+  const position = new Map(events.map((event, idx) => [event.message.link, idx]));
+  locatedEvents.sort((a, b) => position.get(a.message.link)! - position.get(b.message.link)!);
+
   logger.log(`  Found ${locatedEvents.length} events matching location`);
   return locatedEvents;
 }

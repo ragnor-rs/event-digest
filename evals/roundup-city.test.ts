@@ -167,7 +167,12 @@ test('an event split from a roundup reaches location matching with the roundup t
   const classified = await classifyEventTypes(detected, CONFIG, client, cache, [], logger);
   const scheduled = await filterBySchedule(classified, CONFIG, client, cache, [], logger, NOW);
   assert.equal(scheduled.length, 7, 'every message is still an event when step 7 is reached');
-  await filterByLocation(scheduled, CONFIG, client, cache, [], logger);
+  const located = await filterByLocation(scheduled, CONFIG, client, cache, [], logger);
+  assert.deepEqual(
+    located.map((e) => e.message.link),
+    messages.map((m) => m.link),
+    'the events come back in the order they went in, though the whole post was asked about first'
+  );
 
   assert.equal(prompts.length, 7, 'one call for each of steps 3 to 6, then three for step 7');
   assert.deepEqual(

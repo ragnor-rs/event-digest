@@ -380,7 +380,7 @@ export class Cache implements ICache {
    * one hint is not the answer under another. A venue the post names with no
    * city is placed by that line alone, so an answer cached while the line read
    * "@handle" must not be served once it reads the channel's title. A message
-   * with no source keeps the key it had before the source was part of it — but
+   * with no source and no roundup keeps the key it had before either was part of it — but
    * the pipeline stamps a source on every message, so every entry it wrote
    * before this key is unreachable and step 7 is asked afresh once.
    *
