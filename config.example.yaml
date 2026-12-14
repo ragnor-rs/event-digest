@@ -443,6 +443,10 @@ weeklyTimeslots:
 # the "DD Mon YYYY unknown" answer. A custom prompt that omits it gets a bare
 # "unknown" for those messages and they are discarded, as before the option existed.
 #
+# NOTE: the default prompt answers "unknown" for something already running that
+# gives only the date it closes ("until 15 January"). A custom prompt that omits
+# that rule gets the closing date back as the start.
+#
 # EXAMPLE PROMPT:
 # scheduleExtractionPrompt: |
 #   Extract start datetime for each event. Today is {{TODAY_DATE}}.

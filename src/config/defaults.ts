@@ -297,6 +297,11 @@ Example:
 If you cannot determine even the date from a message, respond with:
 MESSAGE_NUMBER: unknown
 
+A date that only says when something ENDS is not a start date. If a message is about something already running (an exhibition, a sale, a season) and the only date it gives is the day it closes or runs until ("until 15 January", "through Jan 8", "до 6 декабря включительно", "по 10 марта"), it states no start - answer just "unknown". Opening hours written beside a closing date ("10:00 до 22:00", "Tue-Sun 10:00-18:00") are not a start time either. This applies only when a closing date is the ONLY date given: a message that also names an opening or start date is answered with a date, by the rules below.
+
+Example:
+5: unknown
+
 IMPORTANT:
 - ALWAYS include the date: DD Mon YYYY, followed by either HH:MM or the word unknown
 - Never invent a time the message does not state - write "unknown" in its place
