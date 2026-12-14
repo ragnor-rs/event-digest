@@ -71,6 +71,17 @@ function loadCases(): ClassificationCase[] {
     }
     seen.add(c.link);
   }
+  // Both floors are counts of misses, so a kind with no case would pass its
+  // floor vacuously. The other model evals' MIN_FIXTURES does not apply: it
+  // exists so two configurations can be compared on their figures, and this
+  // eval is a pass or fail on named cases, not a measurement to compare.
+  const online = cases.filter((c) => c.statesOnline).length;
+  if (online === 0 || online === cases.length) {
+    throw new Error(
+      `${CASES_FILE} holds ${online} case(s) stating an online format and ${cases.length - online} stating none; ` +
+        'both kinds are needed, or a floor passes with nothing behind it.'
+    );
+  }
   return cases;
 }
 
