@@ -7,9 +7,11 @@
  * `now` is set to `--until`: the run is judged as if it happened at the end of
  * the window, which is when a digest over those messages would have been sent.
  *
- * `source` is the handle the store files the message under, where it has one.
- * The pipeline stamps the channel's title instead, which the store does not
- * keep; step 7 reads either only as a last-resort city hint.
+ * `source` is the channel's title as the pipeline's entity file holds it, which
+ * is what the pipeline stamps on a message and step 7 reads as its last-resort
+ * city hint. Where the file holds no title for a message's channel, the handle
+ * the store files it under stands in, as it does in the pipeline; a private
+ * `c/<id>` source has neither.
  *
  * The wanted list is written empty. It is the owner's: read the window and list
  * the events they would want, by the post that announces each — with
@@ -25,7 +27,7 @@ import * as path from 'node:path';
 import dotenv from 'dotenv';
 
 import { DIGEST_WINDOW_FILE, DigestWindow, fixturesDir, WindowMessage } from './fixtures';
-import { argValue, CachedMessage, cacheDirArg, readStore, runSeed, seedTarget } from './seed';
+import { argValue, CachedMessage, cacheDirArg, readStore, runSeed, seedTarget, sourceTitles } from './seed';
 
 /** An instant from an option, failing on one that does not parse. */
 function instantArg(name: string, value: string | undefined): Date {
@@ -54,12 +56,18 @@ function main(): void {
   }
   const outFile = seedTarget(path.join(fixturesDir(), DIGEST_WINDOW_FILE));
 
+  const titleOf = sourceTitles(cacheDir);
   const byLink = new Map<string, WindowMessage>();
   for (const [key, messages] of Object.entries(store)) {
     for (const m of messages) {
       const posted = new Date(m.timestamp);
       if (posted < since || posted > until || byLink.has(m.link)) continue;
-      byLink.set(m.link, { link: m.link, timestamp: m.timestamp, content: m.content, source: handleOf(key) });
+      byLink.set(m.link, {
+        link: m.link,
+        timestamp: m.timestamp,
+        content: m.content,
+        source: titleOf(m.link) ?? handleOf(key),
+      });
     }
   }
   if (byLink.size === 0) {

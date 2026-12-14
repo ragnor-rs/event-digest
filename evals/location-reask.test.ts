@@ -72,7 +72,9 @@ async function run(replies: Array<string | undefined>): Promise<Run> {
       prompts,
       kept: kept.map((e) => e.message.link).sort(),
       debug,
-      cached: new Map(EVENTS.map((e) => [e.message.link, cache.getEventLocationCache(e.message.link, LOCATIONS)])),
+      cached: new Map(
+        EVENTS.map((e) => [e.message.link, cache.getEventLocationCache(e.message.link, LOCATIONS, e.message.source)])
+      ),
     };
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });

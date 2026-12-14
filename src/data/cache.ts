@@ -366,19 +366,39 @@ export class Cache implements ICache {
   }
 
   // Location extraction and filtering (step 7)
-  getEventLocationCache(messageLink: string, locationFilter: string[]): EventLocation | null | undefined {
-    return this.cache.event_locations[
-      this.createListScopedKey('event_locations', messageLink, 'locations', locationFilter)
-    ];
+  getEventLocationCache(
+    messageLink: string,
+    locationFilter: string[],
+    source: string | undefined
+  ): EventLocation | null | undefined {
+    return this.cache.event_locations[this.eventLocationKey(messageLink, locationFilter, source)];
+  }
+
+  /**
+   * Step 7's key. The source is in it for the reason the location list is: the
+   * model is shown it, on the "[posted in: ...]" line, and an answer given under
+   * one hint is not the answer under another. A venue the post names with no
+   * city is placed by that line alone, so an answer cached while the line read
+   * "@handle" must not be served once it reads the channel's title. A message
+   * with no source keeps the key it had before the source was part of it — but
+   * the pipeline stamps a source on every message, so every entry it wrote
+   * before this key is unreachable and step 7 is asked afresh once. The source
+   * is a required argument so that a caller cannot leave it out by accident
+   * and read a different entry from the one the step wrote.
+   */
+  private eventLocationKey(messageLink: string, locationFilter: string[], source: string | undefined): string {
+    const scoped = source ? `${messageLink}|source:${this.hashPreferences(source)}` : messageLink;
+    return this.createListScopedKey('event_locations', scoped, 'locations', locationFilter);
   }
 
   cacheEventLocation(
     messageLink: string,
     location: EventLocation | null,
     locationFilter: string[],
+    source: string | undefined,
     autoSave: boolean = true
   ): void {
-    const cacheKey = this.createListScopedKey('event_locations', messageLink, 'locations', locationFilter);
+    const cacheKey = this.eventLocationKey(messageLink, locationFilter, source);
     this.cache.event_locations[cacheKey] = location;
     if (autoSave) {
       try {

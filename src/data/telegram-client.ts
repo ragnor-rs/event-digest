@@ -203,7 +203,9 @@ export class TelegramClient implements IMessageSource {
       // try/catch, so one typo or deleted channel would otherwise kill every
       // remaining source.
       try {
-        entity = await this.resolveUsername(actualSourceName as string);
+        const resolved = await this.resolveUsername(actualSourceName as string);
+        entity = resolved.entity;
+        if (resolved.title) sourceLabel = resolved.title;
       } catch (error) {
         this.logger.log(
           `  ⚠ ${sourceType} "${sourceName}" could not be resolved — skipping ` +
@@ -211,9 +213,6 @@ export class TelegramClient implements IMessageSource {
         );
         this.unresolvedSources.push(`${sourceName} (${sourceType})`);
         return [];
-      }
-      if (entity instanceof Api.Channel && entity.title) {
-        sourceLabel = entity.title;
       }
     } else {
       // Display name provided, search by display name
@@ -273,6 +272,23 @@ export class TelegramClient implements IMessageSource {
 
       this.logger.verbose(`    Fetched ${newMessages.length} new messages`);
 
+      // A handle read back from the entity file is an id and an access hash,
+      // with no title. The channel itself rides along with every fetched post,
+      // so its current title is taken from there at no extra call, and kept for
+      // the runs that fetch nothing new. Only a channel with neither a stored
+      // title nor a new post is asked for by id — once, when the read gives a
+      // title; a read that fails or finds none stores nothing and is made
+      // again on the next such run.
+      if (isUsername) {
+        const liveTitle =
+          telegramMessages.map((msg) => titleOf(msg.chat)).find((title) => title !== undefined) ??
+          (sourceLabel === sourceName ? await this.fetchTitle(entity) : undefined);
+        if (liveTitle) {
+          sourceLabel = liveTitle;
+          this.entityCache.setTitle(actualSourceName, liveTitle);
+        }
+      }
+
       // Combine cached messages with new messages efficiently
       // Use Set for O(1) lookup to avoid duplicates
       const seenLinks = new Set(cachedMessages.map((m) => m.link));
@@ -295,8 +311,9 @@ export class TelegramClient implements IMessageSource {
       this.cache.cacheMessages(cacheKey, allMessages);
 
       // Stamped after the cache write, not before: the source label is context
-      // for this run, not message content, so a renamed channel needs no cache
-      // invalidation and entries cached before the field existed still get one.
+      // for this run, not message content, so a renamed channel leaves the
+      // message store as it is and entries cached before the field existed
+      // still get one. (Step 7 does key its own answers on the label.)
       return finalMessages.map((message) => ({
         ...message,
         source: sourceLabel,
@@ -308,7 +325,9 @@ export class TelegramClient implements IMessageSource {
       // If we have cached messages, return them with a warning
       if (cachedMessages.length > 0) {
         this.logger.log(`  Returning ${cachedMessages.length} cached messages due to fetch error`);
-        return cachedMessages.slice(-limit).map((message) => ({ ...message, originId: originIdOf(chatId, message) }));
+        return cachedMessages
+          .slice(-limit)
+          .map((message) => ({ ...message, source: sourceLabel, originId: originIdOf(chatId, message) }));
       }
 
       // If no cached messages and fetch failed, throw error
@@ -399,24 +418,48 @@ export class TelegramClient implements IMessageSource {
 
   // Resolves a Telegram @username via persistent cache to avoid contacts.ResolveUsername
   // floods. On hit, builds an InputPeerChannel locally; on miss, calls getEntity once.
-  private async resolveUsername(username: string): Promise<Api.TypeEntityLike> {
+  // The title comes back with the entity either way: from Telegram on a miss,
+  // and on a hit from the file, where it was kept because the peer built here
+  // carries none.
+  private async resolveUsername(username: string): Promise<{ entity: Api.TypeEntityLike; title?: string }> {
     const cached = this.entityCache.get(username);
     if (cached) {
-      return new Api.InputPeerChannel({
-        channelId: bigInt(cached.id),
-        accessHash: bigInt(cached.accessHash),
-      });
+      return {
+        entity: new Api.InputPeerChannel({
+          channelId: bigInt(cached.id),
+          accessHash: bigInt(cached.accessHash),
+        }),
+        title: cached.title,
+      };
     }
 
     const entity = await this.client.getEntity(username as Username);
+    const title = titleOf(entity);
     const e = entity as { id?: { toString(): string }; accessHash?: { toString(): string } };
     if (e.id && e.accessHash) {
       this.entityCache.set(username, {
         id: e.id.toString(),
         accessHash: e.accessHash.toString(),
+        ...(title !== undefined && { title }),
       });
     }
-    return entity;
+    return { entity, title };
+  }
+
+  /**
+   * Asks Telegram for a channel's title by id. Not a username resolve, so it is
+   * not the call the entity file exists to avoid. A failure costs the hint and
+   * nothing else, so it is logged and the fetch carries on.
+   */
+  private async fetchTitle(entity: Api.TypeEntityLike): Promise<string | undefined> {
+    try {
+      return titleOf(await this.client.getEntity(entity));
+    } catch (error) {
+      this.logger.verbose(
+        `    Could not read the channel title: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return undefined;
+    }
   }
 
   async disconnect(): Promise<void> {
@@ -434,6 +477,12 @@ export class TelegramClient implements IMessageSource {
       this.logger.log('Disconnection completed');
     }
   }
+}
+
+/** The title of a chat as Telegram returned it, or undefined for anything that carries none. */
+function titleOf(entity: unknown): string | undefined {
+  const title = (entity as { title?: unknown } | null | undefined)?.title;
+  return typeof title === 'string' && title !== '' ? title : undefined;
 }
 
 /** The numeric id of a resolved chat, whichever form the resolver returned. */

@@ -64,11 +64,17 @@ export interface ICache {
   cacheScheduledEvent(messageLink: string, schedule: CachedSchedule | null, autoSave?: boolean): void;
 
   // Location extraction and filtering (step 7)
-  getEventLocationCache(messageLink: string, locationFilter: string[]): EventLocation | null | undefined;
+  // `source` is the message's own, and part of the key: the model is shown it.
+  getEventLocationCache(
+    messageLink: string,
+    locationFilter: string[],
+    source: string | undefined
+  ): EventLocation | null | undefined;
   cacheEventLocation(
     messageLink: string,
     location: EventLocation | null,
     locationFilter: string[],
+    source: string | undefined,
     autoSave?: boolean
   ): void;
 

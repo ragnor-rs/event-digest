@@ -9,6 +9,7 @@ import * as path from 'node:path';
 
 import { parseArgs } from '../../src/config';
 import { Config } from '../../src/config/types';
+import { CachedChannel, ENTITY_FILE, entityKey } from '../../src/data/entity-cache';
 
 export interface CachedMessage {
   timestamp: string;
@@ -103,6 +104,21 @@ export function messageLookup(cacheDir: string): (link: string) => CachedMessage
     }
     const text = fragments.get(link.slice(0, hash))?.[Number(link.slice(hash + 1)) - 1];
     return text === undefined ? undefined : { link, timestamp: parent.timestamp, content: text };
+  };
+}
+
+/**
+ * Finds the title of the channel a message link belongs to, from the pipeline's
+ * entity file, which keeps one per channel configured by handle. A link whose
+ * channel the file does not hold, or holds without a title, has none — and so
+ * does every link when the file is absent, which is a cache that never fetched.
+ */
+export function sourceTitles(cacheDir: string): (link: string) => string | undefined {
+  const file = path.join(cacheDir, ENTITY_FILE);
+  const entities: Record<string, CachedChannel> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  return (link) => {
+    const handle = /^https:\/\/t\.me\/([^/]+)\//.exec(link)?.[1];
+    return handle === undefined ? undefined : entities[entityKey(handle)]?.title;
   };
 }
 
