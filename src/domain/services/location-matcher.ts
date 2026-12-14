@@ -149,11 +149,18 @@ export async function filterByLocation(
       ? config.locationFilter.map((location, idx) => `${idx}: ${location}`).join('\n')
       : '(none — extract only, always answer -1)';
 
-  const chunks = createBatches(uncachedEvents, config.locationExtractionBatchSize);
+  // A batch is asked at most twice: `reAsk` marks the second asking, made up of
+  // the events whose line the first reply left out or made unusable.
+  const chunks: Array<{ events: DigestEvent[]; reAsk: boolean }> = createBatches(
+    uncachedEvents,
+    config.locationExtractionBatchSize
+  ).map((batch) => ({ events: batch, reAsk: false }));
 
   for (let i = 0; i < chunks.length; i++) {
-    const chunk = chunks[i];
-    logger.verbose(`  Processing batch ${i + 1}/${chunks.length} (${chunk.length} events)...`);
+    const { events: chunk, reAsk } = chunks[i];
+    logger.verbose(
+      `  Processing batch ${i + 1}/${chunks.length} (${chunk.length} events${reAsk ? ', asked again' : ''})...`
+    );
 
     // The source is named on its own line rather than inlined, so the model can
     // tell the channel's title apart from the post's own words — it is weaker
@@ -287,11 +294,24 @@ export async function filterByLocation(
       }
     }
 
-    // Events the AI skipped are treated as "no location stated". A line the
-    // model omitted from an otherwise good answer is cached as such, so the run
-    // stays deterministic instead of re-asking every time — but an empty reply
-    // is a transient failure, and caching the whole batch as location-less would
-    // permanently discard venues the next run would have extracted.
+    // A line the model left out of an otherwise good answer, or wrote in a form
+    // that could not be read, is not the model saying "this post names no
+    // place" — and reading it as that keeps the event, since a placeless event
+    // survives under includeEventsWithoutLocation. So those events are asked
+    // once more, as a batch of their own, before the reading below applies.
+    const unanswered = chunk.filter((_, idx) => !processedIndices.has(idx));
+    if (result && !reAsk && unanswered.length > 0) {
+      logger.verbose(`    WARNING: ${unanswered.length} of ${chunk.length} events got no usable line; asking again`);
+      chunks.push({ events: unanswered, reAsk: true });
+      cache.save();
+      continue;
+    }
+
+    // Events the AI skipped twice are treated as "no location stated" and
+    // cached as such, so the run stays deterministic instead of re-asking every
+    // time — but an empty reply is a transient failure, and caching the whole
+    // batch as location-less would permanently discard venues the next run
+    // would have extracted.
     for (let idx = 0; idx < chunk.length; idx++) {
       if (!processedIndices.has(idx)) {
         logger.verbose(`    WARNING: ${chunk[idx].message.link} - no location returned`);
