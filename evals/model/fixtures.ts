@@ -129,6 +129,11 @@ export const LOCATION_FIXTURES_FILE = 'location-matching.json';
 export interface LocationFixture extends PostFixture {
   /** The channel or group title, as the pipeline stamps it on a message; step 7 reads it as a weak hint */
   source?: string;
+  /**
+   * For a step 3 fragment, the full text of the roundup post it was split from,
+   * as the pipeline attaches it; step 7 reads the heading the entry stands under
+   */
+  roundup?: string;
   /** Whether the post names any place at all — a venue, an address or a city */
   namesPlace: boolean;
   /** The configured location the event is in, or null when it is outside all of them or names no place */
@@ -149,6 +154,7 @@ export function loadLocationFixtures(dir: string): LocationFixture[] {
       return 'a post naming no place has a location or a venue';
     }
     if (f.source !== undefined && typeof f.source !== 'string') return 'bad source';
+    if (f.roundup !== undefined && typeof f.roundup !== 'string') return 'bad roundup';
     return undefined;
   });
 }

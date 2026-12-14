@@ -73,6 +73,12 @@ export function linkOf(key: string): string {
   return index === -1 ? key : key.slice(0, index);
 }
 
+/** The link of the roundup a step 3 fragment (`<parent>#<n>`) was split from; none for a whole post. */
+export function parentLinkOf(link: string): string | undefined {
+  const hash = link.lastIndexOf('#');
+  return hash === -1 ? undefined : link.slice(0, hash);
+}
+
 /**
  * Finds the message a cached result was keyed by, from the pipeline's message
  * and digest-split stores. A step 3 fragment's link is `<parent>#<n>`, and its
@@ -96,13 +102,13 @@ export function messageLookup(cacheDir: string): (link: string) => CachedMessage
   }
 
   return (link) => {
-    const hash = link.lastIndexOf('#');
-    const parent = byLink.get(hash === -1 ? link : link.slice(0, hash));
+    const parentLink = parentLinkOf(link);
+    const parent = byLink.get(parentLink ?? link);
     if (!parent) return undefined;
-    if (hash === -1) {
+    if (parentLink === undefined) {
       return { link, timestamp: parent.timestamp, content: parent.content };
     }
-    const text = fragments.get(link.slice(0, hash))?.[Number(link.slice(hash + 1)) - 1];
+    const text = fragments.get(parentLink)?.[Number(link.slice(parentLink.length + 1)) - 1];
     return text === undefined ? undefined : { link, timestamp: parent.timestamp, content: text };
   };
 }

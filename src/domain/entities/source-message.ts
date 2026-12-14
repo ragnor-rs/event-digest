@@ -25,6 +25,18 @@ export interface SourceMessage {
    * Because the model is shown it, it is part of step 7's cache key.
    */
   source?: string;
+  /**
+   * Set only on a step 3 fragment: the full text of the roundup post it was
+   * split from.
+   *
+   * A roundup states its city once, in a heading above a group of entries ("Где
+   * отметить Новый год в Батуми?"), and the fragment carries only the entry — a
+   * date, a name and a venue. Step 7 is shown the roundup beside the fragment so
+   * it can read the city off the heading the entry stands under. Like `source`
+   * it is attached as the fragments are built and stored nowhere: the parent
+   * post is in the message cache already, and its text never changes.
+   */
+  roundup?: string;
 }
 
 /**

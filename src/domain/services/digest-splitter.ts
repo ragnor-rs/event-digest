@@ -210,6 +210,9 @@ function toFragments(parent: SourceMessage, texts: string[]): SourceMessage[] {
     link: fragmentLink(parent.link, idx),
     originId: parent.originId,
     source: parent.source,
+    // What the split left behind: a heading naming the city for a group of
+    // entries belongs to none of them, so no fragment's text holds it.
+    roundup: parent.content,
   }));
 }
 
@@ -285,7 +288,7 @@ function parseSplitResponse(
  *
  * Splitting here rather than relaxing detection keeps that assumption intact:
  * what leaves this step is still one event per message, and every later step is
- * untouched. A fragment carries its parent's timestamp and source, and a link of
+ * untouched. A fragment carries its parent's timestamp, source and text, and a link of
  * `<parent>#<n>` — unique, so it keys the caches apart, and still a working link
  * back to the post.
  *

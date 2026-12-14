@@ -16,6 +16,8 @@
  * not say which city it is in. The file knows only channels configured by
  * handle and already fetched since titles were kept; for any other post the
  * field is left out, and is added by hand where the label depends on it.
+ * `roundup` is the parent post of a step 3 fragment, which the pipeline shows
+ * the step beside the fragment because a roundup names its city in a heading.
  *
  * Refuses to overwrite an existing fixtures file, which holds hand corrections.
  *
@@ -32,6 +34,7 @@ import {
   linkOf,
   localDay,
   messageLookup,
+  parentLinkOf,
   readStore,
   sourceTitles,
   runSeed,
@@ -68,9 +71,12 @@ function main(): void {
     const message = lookup(link);
     if (!message) continue;
     const source = titleOf(link);
+    const parentLink = parentLinkOf(link);
+    const roundup = parentLink === undefined ? undefined : lookup(parentLink)?.content;
     pool.set(link, {
       ...message,
       ...(source !== undefined && { source }),
+      ...(roundup !== undefined && { roundup }),
       takenOn: localDay(new Date(message.timestamp)),
       namesPlace: location !== null,
       matchedLocation: location?.matched_location ?? null,

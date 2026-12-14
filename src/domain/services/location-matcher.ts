@@ -23,6 +23,33 @@ function toDebugMessage(event: DigestEvent): DebugLocationFilteringEntry['messag
   };
 }
 
+/**
+ * The label a roundup is printed under in one prompt ("R1", "R2"), assigned in
+ * the order its first fragment appears. Fragments of one roundup share a label,
+ * so the post is printed once however many of its events are in the batch.
+ */
+function roundupLabel(roundups: Map<string, string>, text: string): string {
+  const known = roundups.get(text);
+  if (known) {
+    return known;
+  }
+  const label = `R${roundups.size + 1}`;
+  roundups.set(text, label);
+  return label;
+}
+
+/**
+ * The roundup posts a batch's fragments were split from, printed in full after
+ * the messages. In full and with their line breaks, because what step 7 needs
+ * from one is its layout: which heading an entry stands under. Empty when the
+ * batch holds no fragment, so such a prompt reads exactly as it did.
+ */
+function formatRoundups(roundups: Map<string, string>): string {
+  return [...roundups]
+    .map(([text, label]) => `\n\n=== ROUNDUP ${label} ===\n${text}\n=== END OF ROUNDUP ${label} ===`)
+    .join('');
+}
+
 /** Renders a field the model left as "unknown" (or blank) as absent. */
 function readField(raw: string): string | undefined {
   const value = raw.trim();
@@ -175,12 +202,19 @@ export async function filterByLocation(
     // The source is named on its own line rather than inlined, so the model can
     // tell the channel's title apart from the post's own words — it is weaker
     // evidence than anything the announcement says, and the prompt says so.
-    const messagesText = chunk
+    // A step 3 fragment also points at the roundup it was split from, which is
+    // where its city is written when a heading states it for a group of entries.
+    const roundups = new Map<string, string>();
+    const messageLines = chunk
       .map((event, idx) => {
         const source = event.message.source ? `\n[posted in: ${event.message.source}]` : '';
-        return `${idx + 1}. ${event.message.content.replace(/\n/g, ' ')}${source}`;
+        const roundup = event.message.roundup
+          ? `\n[from roundup ${roundupLabel(roundups, event.message.roundup)}]`
+          : '';
+        return `${idx + 1}. ${event.message.content.replace(/\n/g, ' ')}${source}${roundup}`;
       })
       .join('\n\n');
+    const messagesText = messageLines + formatRoundups(roundups);
     const prompt = config
       .locationExtractionPrompt!.replace('{{LOCATIONS}}', locationsText)
       .replace('{{MESSAGES}}', messagesText);
