@@ -61,8 +61,10 @@ function main(): void {
 
   const pool = new Map<string, LocationFixture>();
   for (const [key, location] of Object.entries(locations)) {
+    // A link can have several entries — one per prompt, effort and source the
+    // step was asked under — and the store appends, so the last is the newest
+    // asking. That is the one whose label belongs beside the current source.
     const link = linkOf(key);
-    if (pool.has(link)) continue;
     const message = lookup(link);
     if (!message) continue;
     const source = titleOf(link);

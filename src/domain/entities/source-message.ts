@@ -19,9 +19,10 @@ export interface SourceMessage {
    *
    * Step 7 reads it as a last-resort city hint: a post naming only "Tatuza Jazz
    * Club" gives the model nothing to place, while the source it ran in usually
-   * does. Deliberately not cached — it is attached to messages on the way out of
-   * the fetch, so entries written before this field existed carry it too, and a
-   * renamed channel takes effect on the next run rather than never.
+   * does. Not stored with the message — it is attached on the way out of the
+   * fetch, so entries written before this field existed carry it too, and a
+   * renamed channel takes effect on the next run that fetches a post from it.
+   * Because the model is shown it, it is part of step 7's cache key.
    */
   source?: string;
 }

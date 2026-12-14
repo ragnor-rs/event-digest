@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 
 import { buildCacheVariant } from '../src/cache-variant';
 import { DEFAULT_CONFIG } from '../src/config/defaults';
@@ -44,6 +44,8 @@ interface Script {
   fetches: Array<Post[] | 'fail'>;
   /** The title Telegram holds for the channel. */
   title: string;
+  /** Makes a read of the channel by id throw, as a flood wait or a dropped connection would. */
+  titleReadFails?: boolean;
 }
 
 interface Calls {
@@ -57,6 +59,7 @@ function fakeTelegram(script: Script, calls: Calls): unknown {
   return {
     getEntity: async (what: unknown) => {
       calls.getEntity.push(what);
+      if (script.titleReadFails && typeof what !== 'string') throw new Error('scripted title read failure');
       return { id: CHANNEL_ID, accessHash: '42', title: script.title };
     },
     getMessages: async () => {
@@ -71,6 +74,12 @@ function fakeTelegram(script: Script, calls: Calls): unknown {
     },
   };
 }
+
+/** Every directory a test made, removed when the file's tests are done. */
+const worlds: string[] = [];
+after(() => {
+  for (const dir of worlds) fs.rmSync(dir, { recursive: true, force: true });
+});
 
 interface World {
   dir: string;
@@ -87,8 +96,9 @@ interface World {
  * handle either already in the entity file (as an entry written before the
  * title was kept, or with one) or absent.
  */
-function world(script: Script, entry: 'absent' | 'untitled' | 'titled'): World {
+function world(script: Script, entry: 'absent' | 'untitled' | 'titled', kind: 'channel' | 'group' = 'channel'): World {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'source-title-'));
+  worlds.push(dir);
   const cacheDir = path.join(dir, '.cache');
   fs.mkdirSync(cacheDir);
   const entityFile = path.join(cacheDir, 'resolved_entities.json');
@@ -123,7 +133,10 @@ function world(script: Script, entry: 'absent' | 'untitled' | 'titled'): World {
         const cache = new Cache(logger, buildCacheVariant(config), cacheDir);
         const client = new TelegramClient(cache, logger);
         (client as unknown as { client: unknown }).client = fakeTelegram(script, calls);
-        const messages = await client.fetchMessages([], [HANDLE], 200, 50);
+        const messages =
+          kind === 'channel'
+            ? await client.fetchMessages([], [HANDLE], 200, 50)
+            : await client.fetchMessages([HANDLE], [], 200, 50);
         cache.save();
         return messages;
       } finally {
@@ -178,6 +191,29 @@ test('a handle with no kept title and no new post is asked for its title by id, 
   const third = await w.fetch();
   assert.deepEqual(sources(third), [TITLE]);
   assert.equal(w.calls.getEntity.length, 1, 'the title is asked for once, not on every run');
+});
+
+test('a title read that fails costs the hint and nothing else, and is made again on the next run', async () => {
+  const script: Script = { title: TITLE, fetches: [[{ id: 1, text: 'Quiz at Woody' }]], titleReadFails: true };
+  const w = world(script, 'absent');
+  await w.fetch();
+  const file = path.join(w.dir, '.cache', 'resolved_entities.json');
+  fs.writeFileSync(file, JSON.stringify({ [HANDLE.slice(1)]: { id: CHANNEL_ID, accessHash: '42' } }));
+
+  const failed = await w.fetch();
+  assert.equal(failed.length, 1, 'the cached post is still returned');
+  assert.deepEqual(sources(failed), [HANDLE], 'with no title to be had, the config entry stands in');
+  assert.equal(w.stored()?.title, undefined, 'nothing is stored for a read that gave no title');
+
+  script.titleReadFails = false;
+  const recovered = await w.fetch();
+  assert.deepEqual(sources(recovered), [TITLE]);
+  assert.equal(w.stored()?.title, TITLE);
+});
+
+test('a group configured by handle is labelled the same way', async () => {
+  const w = world({ title: TITLE, fetches: [[{ id: 1, text: 'Quiz at Woody' }]] }, 'untitled', 'group');
+  assert.deepEqual(sources(await w.fetch()), [TITLE]);
 });
 
 test('a handle resolved for the first time stores its title with its id', async () => {

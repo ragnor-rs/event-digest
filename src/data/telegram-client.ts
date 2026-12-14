@@ -276,7 +276,9 @@ export class TelegramClient implements IMessageSource {
       // with no title. The channel itself rides along with every fetched post,
       // so its current title is taken from there at no extra call, and kept for
       // the runs that fetch nothing new. Only a channel with neither a stored
-      // title nor a new post is asked for by id, once.
+      // title nor a new post is asked for by id — once, when the read gives a
+      // title; a read that fails or finds none stores nothing and is made
+      // again on the next such run.
       if (isUsername) {
         const liveTitle =
           telegramMessages.map((msg) => titleOf(msg.chat)).find((title) => title !== undefined) ??
@@ -309,8 +311,9 @@ export class TelegramClient implements IMessageSource {
       this.cache.cacheMessages(cacheKey, allMessages);
 
       // Stamped after the cache write, not before: the source label is context
-      // for this run, not message content, so a renamed channel needs no cache
-      // invalidation and entries cached before the field existed still get one.
+      // for this run, not message content, so a renamed channel leaves the
+      // message store as it is and entries cached before the field existed
+      // still get one. (Step 7 does key its own answers on the label.)
       return finalMessages.map((message) => ({
         ...message,
         source: sourceLabel,

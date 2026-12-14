@@ -268,8 +268,8 @@ export async function filterByLocation(
           chunk[messageIdx].message.link,
           location,
           config.locationFilter,
-          false,
-          chunk[messageIdx].message.source
+          chunk[messageIdx].message.source,
+          false
         );
         processedIndices.add(messageIdx);
 
@@ -340,8 +340,8 @@ export async function filterByLocation(
             chunk[idx].message.link,
             null,
             config.locationFilter,
-            false,
-            chunk[idx].message.source
+            chunk[idx].message.source,
+            false
           );
         }
         const kept = applyLocationPolicy(

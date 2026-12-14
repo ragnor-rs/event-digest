@@ -68,14 +68,14 @@ export interface ICache {
   getEventLocationCache(
     messageLink: string,
     locationFilter: string[],
-    source?: string
+    source: string | undefined
   ): EventLocation | null | undefined;
   cacheEventLocation(
     messageLink: string,
     location: EventLocation | null,
     locationFilter: string[],
-    autoSave?: boolean,
-    source?: string
+    source: string | undefined,
+    autoSave?: boolean
   ): void;
 
   // Interest matching (step 8)

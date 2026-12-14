@@ -28,10 +28,12 @@ export class CountingClient implements IAIClient {
 
 /**
  * The link a fixture is run and cached under: its own, scoped to a digest of
- * every fixture field the step's prompt is built from. The step keys its cache
- * on the link alone, so without the scope a fixture corrected after a run — its
- * text, its source, the day it was taken — would be served the answer to the
- * text it no longer holds, and never re-judged.
+ * every fixture field the step's prompt is built from. A step keys its
+ * cache on the link and not on the text, so without the scope a fixture
+ * corrected after a run — its text, the day it was taken — would be served the
+ * answer to the text it no longer holds, and never re-judged. Step 7 does key
+ * on the source as well; scoping it here too is harmless and keeps one rule for
+ * every step.
  */
 export function runLink(link: string, promptInputs: Array<string | undefined>): string {
   const digest = crypto.createHash('sha256').update(JSON.stringify(promptInputs)).digest('hex').slice(0, 12);

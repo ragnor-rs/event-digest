@@ -9,6 +9,7 @@ import * as path from 'node:path';
 
 import { parseArgs } from '../../src/config';
 import { Config } from '../../src/config/types';
+import { CachedChannel, ENTITY_FILE, entityKey } from '../../src/data/entity-cache';
 
 export interface CachedMessage {
   timestamp: string;
@@ -113,13 +114,11 @@ export function messageLookup(cacheDir: string): (link: string) => CachedMessage
  * does every link when the file is absent, which is a cache that never fetched.
  */
 export function sourceTitles(cacheDir: string): (link: string) => string | undefined {
-  const file = path.join(cacheDir, 'resolved_entities.json');
-  const entities: Record<string, { title?: string }> = fs.existsSync(file)
-    ? JSON.parse(fs.readFileSync(file, 'utf8'))
-    : {};
+  const file = path.join(cacheDir, ENTITY_FILE);
+  const entities: Record<string, CachedChannel> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   return (link) => {
     const handle = /^https:\/\/t\.me\/([^/]+)\//.exec(link)?.[1];
-    return handle === undefined ? undefined : entities[handle.toLowerCase()]?.title;
+    return handle === undefined ? undefined : entities[entityKey(handle)]?.title;
   };
 }
 
