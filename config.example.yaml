@@ -464,7 +464,16 @@ weeklyTimeslots:
 # PLACEHOLDERS:
 #   {{LOCATIONS}} - numbered locationFilter entries: "0: Tbilisi\n1: Batumi"
 #                   (or "(none — extract only, always answer -1)" when unset)
-#   {{MESSAGES}} - numbered list: "1. text\n\n2. text"
+#   {{MESSAGES}} - numbered list: "1. text\n\n2. text". A message may be followed
+#                  by two bracketed lines of its own, and your prompt has to say
+#                  what they mean, as the default does:
+#                    [posted in: <channel or group title>] - a weak hint at the city
+#                    [from the roundup above] - the message is one event split
+#                      out of a roundup post, which is printed in full before the
+#                      first message, between "=== ROUNDUP ===" and
+#                      "=== END OF ROUNDUP ===". A roundup names its city in a
+#                      heading, so that is where the event's city is read. A
+#                      prompt holds events of one roundup at most.
 #
 # REQUIRED OUTPUT:
 #   Format: "MESSAGE_NUMBER|VENUE|ADDRESS|INDEX|CONFIDENCE" (one per line)
@@ -488,6 +497,12 @@ weeklyTimeslots:
 #   A street address or venue rarely names its city - resolve it yourself.
 #   Use "unknown" for a missing venue or address, and -1 for no match.
 #   If the message names only a city, put the city in ADDRESS.
+#   A "[posted in: ...]" line under a message names the channel it appeared in:
+#   a weak hint at the city, for when the message gives none.
+#   Messages marked "[from the roundup above]" are entries of the post printed
+#   between "=== ROUNDUP ===" and "=== END OF ROUNDUP ===". Read each one's city
+#   off the heading it stands under there. The roundup is not a message: answer
+#   only for the numbered messages after it.
 #   Example: 1|Fabrika|Egnate Ninoshvili St 8|0|0.95
 
 # Custom GPT prompt for event description generation (optional)

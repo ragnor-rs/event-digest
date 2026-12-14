@@ -73,7 +73,7 @@ async function run(replies: Array<string | undefined>): Promise<Run> {
       kept: kept.map((e) => e.message.link).sort(),
       debug,
       cached: new Map(
-        EVENTS.map((e) => [e.message.link, cache.getEventLocationCache(e.message.link, LOCATIONS, e.message.source)])
+        EVENTS.map((e) => [e.message.link, cache.getEventLocationCache(e.message.link, LOCATIONS, e.message)])
       ),
     };
   } finally {

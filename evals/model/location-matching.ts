@@ -16,7 +16,8 @@
  * the answers that send each kind the way the pipeline should send it; what
  * `includeEventsWithoutLocation` then does with a placeless event is
  * configuration and is not scored. The result is cached under a link scoped to
- * the post's text and source (`runLink`), so correcting either re-asks the model.
+ * the post's text, its source and the roundup it was split from (`runLink`), so
+ * correcting any of them re-asks the model.
  */
 import * as path from 'node:path';
 
@@ -67,7 +68,7 @@ function sameVenue(extracted: string | null | undefined, label: string | null): 
 
 /** The link a fixture is run and cached under, scoped to what step 7's prompt is built from. */
 function locationLink(fixture: LocationFixture): string {
-  return runLink(fixture.link, [fixture.content, fixture.source]);
+  return runLink(fixture.link, [fixture.content, fixture.source, fixture.roundup]);
 }
 
 function toEvent(fixture: LocationFixture): DigestEvent {
@@ -78,6 +79,7 @@ function toEvent(fixture: LocationFixture): DigestEvent {
       link: locationLink(fixture),
       originId: fixture.link,
       source: fixture.source,
+      roundup: fixture.roundup,
     },
     // Step 7 reads only the message; the type is there because its debug entries record it.
     event_type_classification: { type: AttendanceMode.OFFLINE, confidence: 1 },
@@ -118,7 +120,7 @@ async function main(): Promise<void> {
 
   // The store holds what the model answered; the threshold is applied here, as the pipeline applies it on read.
   const extracted = new Map(
-    fixtures.map((f) => [f.link, cache.getEventLocationCache(locationLink(f), config.locationFilter, f.source)])
+    fixtures.map((f) => [f.link, cache.getEventLocationCache(locationLink(f), config.locationFilter, f)])
   );
   const matchedOf = (location: EventLocation | null | undefined): string | null =>
     location?.matched_location && location.confidence >= config.minLocationConfidence
