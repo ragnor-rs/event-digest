@@ -15,6 +15,7 @@
     "test": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json node --require ts-node/register --test --test-reporter=spec evals/*.test.ts",
     "eval:detection": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/event-detection.ts",
     "eval:detection:seed": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-event-detection.ts",
+    "eval:classification": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/event-classification.ts",
     "eval:schedule": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/schedule-extraction.ts",
     "eval:schedule:seed": "TZ=Asia/Tbilisi TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/seed-schedule-extraction.ts",
     "eval:location": "TS_NODE_PROJECT=evals/tsconfig.json ts-node evals/model/location-matching.ts",
