@@ -7,6 +7,13 @@ import {
 } from '../entities';
 
 /**
+ * What step 7 shows the model of a message beyond its text: the source it was
+ * posted in and, for a step 3 fragment, the roundup it was split from. A
+ * message satisfies it, so a caller passes the message itself.
+ */
+export type LocationHints = Pick<SourceMessage, 'source' | 'roundup'>;
+
+/**
  * Interface for cache operations
  * This allows domain services to remain independent of specific cache implementations
  */
@@ -64,17 +71,17 @@ export interface ICache {
   cacheScheduledEvent(messageLink: string, schedule: CachedSchedule | null, autoSave?: boolean): void;
 
   // Location extraction and filtering (step 7)
-  // `source` is the message's own, and part of the key: the model is shown it.
+  // `shown` is what the model sees of the message beyond its text, and is part of the key.
   getEventLocationCache(
     messageLink: string,
     locationFilter: string[],
-    source: string | undefined
+    shown: LocationHints
   ): EventLocation | null | undefined;
   cacheEventLocation(
     messageLink: string,
     location: EventLocation | null,
     locationFilter: string[],
-    source: string | undefined,
+    shown: LocationHints,
     autoSave?: boolean
   ): void;
 

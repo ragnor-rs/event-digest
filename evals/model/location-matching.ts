@@ -120,7 +120,7 @@ async function main(): Promise<void> {
 
   // The store holds what the model answered; the threshold is applied here, as the pipeline applies it on read.
   const extracted = new Map(
-    fixtures.map((f) => [f.link, cache.getEventLocationCache(locationLink(f), config.locationFilter, f.source)])
+    fixtures.map((f) => [f.link, cache.getEventLocationCache(locationLink(f), config.locationFilter, f)])
   );
   const matchedOf = (location: EventLocation | null | undefined): string | null =>
     location?.matched_location && location.confidence >= config.minLocationConfidence

@@ -344,11 +344,12 @@ A PLACE OUTSIDE THE WANTED LIST IS STILL A PLACE. "unknown" in BOTH VENUE and AD
 - For a trip, the place is the destination, not where the group departs from
 - Only a place the event HAPPENS in counts. A place the message merely mentions is not one: the subject of a lecture ("why baths matter in Georgia"), the city a band or speaker comes from ("Caledonia (London)"), the country a film was made in. If that is all the message gives, both fields stay "unknown"
 
-FROM A ROUNDUP — a message marked "[from roundup R1]" is one entry split out of a longer post listing many events, printed in full under "=== ROUNDUP R1 ===" after the messages. Such a post often states the city once, in a heading above a group of entries ("Где отметить Новый год в Батуми?", "Концерты в Тбилиси"), and the entry repeats none of it:
+FROM A ROUNDUP — a message marked "[from the roundup above]" is one entry split out of a longer post listing many events, printed in full between "=== ROUNDUP ===" and "=== END OF ROUNDUP ===" before the messages. Such a post often states the city once, in a heading above a group of entries ("Где отметить Новый год в Батуми?", "Концерты в Тбилиси"), and the entry repeats none of it:
 - Find the entry in the roundup and read the heading it stands under. A city stated there is stated by the message: decide INDEX from it at normal confidence, before the LAST RESORT rule, and if the message gives no address write that city in ADDRESS
-- A roundup can cover several cities under separate headings. Use the heading nearest above the entry, not the roundup's title and not another group's heading
+- A roundup can cover several cities under separate headings. Use the heading nearest above the entry and never another group's heading. The roundup's title is that heading only when no other heading stands between it and the entry
 - The heading outranks what a venue's name suggests: venues in different cities share names (a Sheraton, a Radisson, a "Music Point"). Only a city or address written in the entry itself outranks the heading
-- VENUE and ADDRESS come from the entry itself, never from another entry of the roundup
+- VENUE comes from the entry itself, and so does a street address. Never take either from another entry of the roundup. The heading's city is the one thing ADDRESS may take from outside the entry
+- The roundup is context only. Its own numbering, lines and lists are not messages: answer once for each numbered message after it and for nothing else
 - A roundup stating no city for the entry changes nothing
 
 LAST RESORT — the "[posted in: ...]" line names the channel or group the message appeared in, which often names a city ("АФИША ТБИЛИСИ ДОСУГ", "Ночной Тбилиси"):

@@ -23,31 +23,45 @@ function toDebugMessage(event: DigestEvent): DebugLocationFilteringEntry['messag
   };
 }
 
+/** What a step 3 fragment's line is followed by in the prompt, pointing at the post printed above the messages. */
+const FROM_ROUNDUP_LINE = '[from the roundup above]';
+
 /**
- * The label a roundup is printed under in one prompt ("R1", "R2"), assigned in
- * the order its first fragment appears. Fragments of one roundup share a label,
- * so the post is printed once however many of its events are in the batch.
+ * Splits the events to ask about into batches that each draw on at most one
+ * roundup: the whole posts first, then each roundup's fragments on their own.
+ *
+ * A prompt holding several roundups had the model read an entry against the
+ * wrong one. Measured on 2026-12-14 with up to 16 messages and their roundups
+ * in one prompt, two events of a bar's weekly schedule came back as "Батуми",
+ * a city only another roundup of the same prompt named, and two Batumi events
+ * came back as Tbilisi. With one roundup to a prompt there is no other to take
+ * a city from. The price is one batch per roundup, however few of its events
+ * are left to ask about.
  */
-function roundupLabel(roundups: Map<string, string>, text: string): string {
-  const known = roundups.get(text);
-  if (known) {
-    return known;
+function batchByRoundup(events: DigestEvent[], batchSize: number): DigestEvent[][] {
+  const whole: DigestEvent[] = [];
+  const byRoundup = new Map<string, DigestEvent[]>();
+  for (const event of events) {
+    const roundup = event.message.roundup;
+    if (!roundup) {
+      whole.push(event);
+      continue;
+    }
+    const group = byRoundup.get(roundup) ?? [];
+    group.push(event);
+    byRoundup.set(roundup, group);
   }
-  const label = `R${roundups.size + 1}`;
-  roundups.set(text, label);
-  return label;
+  return [whole, ...byRoundup.values()].flatMap((group) => createBatches(group, batchSize));
 }
 
 /**
- * The roundup posts a batch's fragments were split from, printed in full after
- * the messages. In full and with their line breaks, because what step 7 needs
- * from one is its layout: which heading an entry stands under. Empty when the
- * batch holds no fragment, so such a prompt reads exactly as it did.
+ * The roundup a batch's fragments were split from, printed before them. In full
+ * and with its line breaks, because what step 7 needs from it is its layout:
+ * which heading an entry stands under. Empty for a batch of whole posts, so
+ * such a prompt reads exactly as it did.
  */
-function formatRoundups(roundups: Map<string, string>): string {
-  return [...roundups]
-    .map(([text, label]) => `\n\n=== ROUNDUP ${label} ===\n${text}\n=== END OF ROUNDUP ${label} ===`)
-    .join('');
+function formatRoundup(roundup: string | undefined): string {
+  return roundup ? `=== ROUNDUP ===\n${roundup}\n=== END OF ROUNDUP ===\n\n` : '';
 }
 
 /** Renders a field the model left as "unknown" (or blank) as absent. */
@@ -145,7 +159,7 @@ export async function filterByLocation(
   logger.verbose('  Processing cache...');
 
   for (const event of events) {
-    const cachedLocation = cache.getEventLocationCache(event.message.link, config.locationFilter, event.message.source);
+    const cachedLocation = cache.getEventLocationCache(event.message.link, config.locationFilter, event.message);
     if (cachedLocation !== undefined) {
       cacheHits++;
       const kept = applyLocationPolicy(
@@ -184,7 +198,7 @@ export async function filterByLocation(
   // A batch is asked at most twice. The second asking is made up of the events
   // the first reply gave no usable line for, and carries that reply so their
   // debug entries can show what was unusable about it.
-  const chunks: Array<{ events: DigestEvent[]; firstReply?: string }> = createBatches(
+  const chunks: Array<{ events: DigestEvent[]; firstReply?: string }> = batchByRoundup(
     uncachedEvents,
     config.locationExtractionBatchSize
   ).map((batch) => ({ events: batch }));
@@ -204,20 +218,21 @@ export async function filterByLocation(
     // evidence than anything the announcement says, and the prompt says so.
     // A step 3 fragment also points at the roundup it was split from, which is
     // where its city is written when a heading states it for a group of entries.
-    const roundups = new Map<string, string>();
+    // A batch draws on one roundup or none (`batchByRoundup`), so the first
+    // event's is the batch's.
     const messageLines = chunk
       .map((event, idx) => {
         const source = event.message.source ? `\n[posted in: ${event.message.source}]` : '';
-        const roundup = event.message.roundup
-          ? `\n[from roundup ${roundupLabel(roundups, event.message.roundup)}]`
-          : '';
+        const roundup = event.message.roundup ? `\n${FROM_ROUNDUP_LINE}` : '';
         return `${idx + 1}. ${event.message.content.replace(/\n/g, ' ')}${source}${roundup}`;
       })
       .join('\n\n');
-    const messagesText = messageLines + formatRoundups(roundups);
+    // Inserted through a function: a replacement string would have `$&` or `$'`
+    // in a post's text read as a pattern, and a roundup is a whole raw post.
+    const messagesText = formatRoundup(chunk[0].message.roundup) + messageLines;
     const prompt = config
-      .locationExtractionPrompt!.replace('{{LOCATIONS}}', locationsText)
-      .replace('{{MESSAGES}}', messagesText);
+      .locationExtractionPrompt!.replace('{{LOCATIONS}}', () => locationsText)
+      .replace('{{MESSAGES}}', () => messagesText);
 
     const result = await aiClient.call(prompt, {
       reasoningEffort: getStepReasoningEffort(config, 'locationExtraction'),
@@ -302,7 +317,7 @@ export async function filterByLocation(
           chunk[messageIdx].message.link,
           location,
           config.locationFilter,
-          chunk[messageIdx].message.source,
+          chunk[messageIdx].message,
           false
         );
         processedIndices.add(messageIdx);
@@ -370,13 +385,7 @@ export async function filterByLocation(
       if (!processedIndices.has(idx)) {
         logger.verbose(`    WARNING: ${chunk[idx].message.link} - no location returned`);
         if (result) {
-          cache.cacheEventLocation(
-            chunk[idx].message.link,
-            null,
-            config.locationFilter,
-            chunk[idx].message.source,
-            false
-          );
+          cache.cacheEventLocation(chunk[idx].message.link, null, config.locationFilter, chunk[idx].message, false);
         }
         const kept = applyLocationPolicy(
           chunk[idx],

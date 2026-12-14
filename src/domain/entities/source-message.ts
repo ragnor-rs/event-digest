@@ -33,8 +33,9 @@ export interface SourceMessage {
    * отметить Новый год в Батуми?"), and the fragment carries only the entry — a
    * date, a name and a venue. Step 7 is shown the roundup beside the fragment so
    * it can read the city off the heading the entry stands under. Like `source`
-   * it is attached as the fragments are built and stored nowhere: the parent
-   * post is in the message cache already, and its text never changes.
+   * it is attached as the fragments are built and kept in no cache: the parent
+   * post is in the message cache already. The one place it is written out is
+   * step 7's debug file, whose recorded prompt holds it.
    */
   roundup?: string;
 }
