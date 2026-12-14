@@ -11,8 +11,11 @@
  *
  * The seeded labels are the model's answers, before any threshold. They are a
  * starting point, not ground truth: read each post and correct them by hand.
- * `source` is left out, since the pipeline does not cache it; add the channel
- * title where the label depends on it.
+ * `source` is the channel's title as the pipeline's entity file holds it, since
+ * that is what the step is shown at run time and a venue name alone often does
+ * not say which city it is in. The file knows only channels configured by
+ * handle and already fetched since titles were kept; for any other post the
+ * field is left out, and is added by hand where the label depends on it.
  *
  * Refuses to overwrite an existing fixtures file, which holds hand corrections.
  *
@@ -30,6 +33,7 @@ import {
   localDay,
   messageLookup,
   readStore,
+  sourceTitles,
   runSeed,
   sample,
   seedTarget,
@@ -53,6 +57,7 @@ function main(): void {
 
   const locations = readStore<Record<string, EventLocation | null>>(cacheDir, 'event_locations');
   const lookup = messageLookup(cacheDir);
+  const titleOf = sourceTitles(cacheDir);
 
   const pool = new Map<string, LocationFixture>();
   for (const [key, location] of Object.entries(locations)) {
@@ -60,8 +65,10 @@ function main(): void {
     if (pool.has(link)) continue;
     const message = lookup(link);
     if (!message) continue;
+    const source = titleOf(link);
     pool.set(link, {
       ...message,
+      ...(source !== undefined && { source }),
       takenOn: localDay(new Date(message.timestamp)),
       namesPlace: location !== null,
       matchedLocation: location?.matched_location ?? null,

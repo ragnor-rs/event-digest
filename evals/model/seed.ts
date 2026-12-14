@@ -107,6 +107,23 @@ export function messageLookup(cacheDir: string): (link: string) => CachedMessage
 }
 
 /**
+ * Finds the title of the channel a message link belongs to, from the pipeline's
+ * entity file, which keeps one per channel configured by handle. A link whose
+ * channel the file does not hold, or holds without a title, has none — and so
+ * does every link when the file is absent, which is a cache that never fetched.
+ */
+export function sourceTitles(cacheDir: string): (link: string) => string | undefined {
+  const file = path.join(cacheDir, 'resolved_entities.json');
+  const entities: Record<string, { title?: string }> = fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, 'utf8'))
+    : {};
+  return (link) => {
+    const handle = /^https:\/\/t\.me\/([^/]+)\//.exec(link)?.[1];
+    return handle === undefined ? undefined : entities[handle.toLowerCase()]?.title;
+  };
+}
+
+/**
  * Up to `count` of `pool`, ordered by a hash of the link, which spreads the
  * sample across sources and makes a reseed pick the same messages.
  */

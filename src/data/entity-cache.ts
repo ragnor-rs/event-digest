@@ -6,6 +6,13 @@ import { Logger } from '../shared/logger';
 export interface CachedChannel {
   id: string;
   accessHash: string;
+  /**
+   * The channel's title as Telegram last gave it. Kept because a channel read
+   * back from this file is only an id and an access hash, and the title is what
+   * step 7 is shown as its "[posted in: ...]" hint. Absent on an entry written
+   * before the field existed, until the next fetch fills it in.
+   */
+  title?: string;
 }
 
 export class EntityCache {
@@ -25,6 +32,13 @@ export class EntityCache {
 
   get(username: string): CachedChannel | undefined {
     return this.cache[username.toLowerCase()];
+  }
+
+  /** Records the title of a channel already in the file; a channel not in it is left alone. */
+  setTitle(username: string, title: string): void {
+    const channel = this.get(username);
+    if (!channel || channel.title === title) return;
+    this.set(username, { ...channel, title });
   }
 
   set(username: string, channel: CachedChannel): void {
