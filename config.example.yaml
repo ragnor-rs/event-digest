@@ -470,6 +470,10 @@ weeklyTimeslots:
 #   Format: "MESSAGE_NUMBER|VENUE|ADDRESS|INDEX|CONFIDENCE" (one per line)
 #   Pipes, not colons: venue names and addresses contain colons
 #   VENUE / ADDRESS: as written in the message, or "unknown"
+#   Both "unknown" with INDEX -1 is read as "the post names no place", and such
+#   an event is KEPT under includeEventsWithoutLocation. A post naming only a
+#   city outside your list must therefore carry it, e.g. "2|unknown|Batumi|-1|0.95",
+#   or the event stays in the digest. The default prompt asks for this.
 #   INDEX: 0-based index into {{LOCATIONS}}, or -1 for "none of them / cannot tell"
 #   CONFIDENCE: 0.0-1.0, how certain about INDEX (not about the venue name)
 #   Example: "1|Fabrika|Egnate Ninoshvili St 8|0|0.95"
@@ -483,6 +487,7 @@ weeklyTimeslots:
 #   EXACT format: MESSAGE_NUMBER|VENUE|ADDRESS|INDEX|CONFIDENCE
 #   A street address or venue rarely names its city - resolve it yourself.
 #   Use "unknown" for a missing venue or address, and -1 for no match.
+#   If the message names only a city, put the city in ADDRESS.
 #   Example: 1|Fabrika|Egnate Ninoshvili St 8|0|0.95
 
 # Custom GPT prompt for event description generation (optional)
