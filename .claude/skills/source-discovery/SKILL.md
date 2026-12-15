@@ -19,7 +19,7 @@ GPT bill grows without the digest improving. Run everything from the repo root.
      symptom to notice.
    - An **`@handle`** entry resolves by username with no type check at all, so a
      wrong bucket is not fatal: it applies the wrong message limit
-     (`maxGroupMessages` 200 vs `maxChannelMessages` 50) and files the source
+     (the other list's `maxGroupMessages` or `maxChannelMessages`) and files the source
      under the wrong cache-key prefix, skewing yield accounting. `add` only
      writes handles, so this is the case it can cause — still worth getting
      right, since it is a 4x difference in how much of the source is read.
@@ -201,8 +201,8 @@ evidence from one run.
   every source being healthy.
 - **`config.yaml.bak-*`** — the only way back from a bad `add` or `prune`.
 
-Clearing the five GPT stores (`messages`, `event_type_classification`,
-`scheduled_events`, `matching_interests`, `events`) is fine and unrelated.
+Clearing the GPT stores, the ones CLAUDE.md's Cache Management section
+allows deleting, is fine and unrelated.
 
 ## Reporting the result
 

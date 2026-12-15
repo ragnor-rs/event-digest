@@ -84,13 +84,15 @@ Skipping this step is how the GPT bill grows without the digest improving.
 
 ## Cautions
 
-- `similar`, `folders`, `verify` and a digest run all open `.telegram-session`.
+- `export-telegram.ts`, every `expand-sources.ts` command (`similar`, `folders`,
+  `verify`, `resolve`) and a digest run all open `.telegram-session`.
   **Never run two at once.**
 - If a command aborts on `FLOOD_WAIT`, stop — do not rerun it. Unfinished
   candidates are reported as `unattempted`; pick them up another day.
-- Never delete `.cache/source_yield_history.json` (the prune evidence),
-  `.cache/resolved_entities.json` (prevents a resolve flood), or
-  `config.yaml.bak-*` (the only way back from a bad `add`).
+- Never delete `config.yaml.bak-*`, the only way back from a bad `add`, nor the
+  cache files the readme's [Costs and caching](../README.md#costs-and-caching)
+  section says to keep — among them the prune evidence and the resolved
+  channels that prevent a resolve flood.
 - A high mining score predicts event density; it does not measure it. A new
   source is **untested** until it has run and been pruned against.
 

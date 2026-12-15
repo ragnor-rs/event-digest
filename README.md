@@ -71,7 +71,7 @@ The first run asks for the login code Telegram sends you (and your 2FA password,
 Total events found: 2
 ```
 
-Event 1 was posted in two channels and merged into one entry, so it has two links. Event 2 named no time and no venue, so it has no `📍` line. Sent to Telegram, the digest has the same lines, but the title links to the announcement, `➕ Add to calendar` hides the calendar URL behind its label, and there is no `🔗` line.
+Event 1 was posted in two channels and merged into one entry, so it has two links. Event 2 named no time and no venue, so it has no `📍` line. Sent to Telegram, each event keeps its `📅 📍 🏷️ 📝` lines, but the title links to the announcement, `➕ Add to calendar` hides the calendar URL behind its label, and there is no `🔗` line or total. A long digest arrives as several messages of `sendEventsBatchSize` events, each header ending `— Batch N/M`.
 
 ## How it works
 
@@ -85,7 +85,7 @@ flowchart TD
     S3 --> S4[4. Detect events]
     S4 -- not an event announcement --> X2((✗))
     S4 --> S5[5. Classify online or offline]
-    S5 -- online only --> X3((✗))
+    S5 -- online only, or classification unsure --> X3((✗))
     S5 --> S6[6. Extract schedule]
     S6 -- past, undated or outside your timeslots --> X4((✗))
     S6 --> S7[7. Match location]
@@ -95,6 +95,7 @@ flowchart TD
     S8 --> S9[9. Deduplicate]
     S9 -- duplicate posting --> X7((✗))
     S9 --> S10[10. Describe]
+    S10 -- no description returned --> X8((✗))
     S10 --> D[Digest]
     classDef ai fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     class S3,S4,S5,S6,S7,S8,S10 ai
@@ -159,7 +160,7 @@ npx ts-node scripts/discover-sources.ts add        # write them to config.yaml
 npx ts-node scripts/discover-sources.ts prune      # after a few runs: comment out sources that never yield
 ```
 
-`add` writes only what `verify` resolved. Never run two of these, or one of them and a digest run, at once: they share one Telegram session. The full guide, with the archive export and every caution, is [docs/finding-sources.md](docs/finding-sources.md).
+`add` writes only what `verify` resolved. `discover`, `add` and `prune` work offline; every `expand-sources.ts` command, the archive export and a digest run open the one Telegram session, so never run two of those at once. The full guide, with the archive export and every caution, is [docs/finding-sources.md](docs/finding-sources.md).
 
 ## Calendar links
 
@@ -169,7 +170,7 @@ npx ts-node scripts/discover-sources.ts prune      # after a few runs: comment o
 
 - Messages are fetched incrementally, and every model answer is cached in `.cache/`, keyed by the model, the step's reasoning effort and its prompt. Changing one of those reruns only that step.
 - Confidence thresholds and the `include…` options are applied when reading the cache, so changing them costs no model calls.
-- To clear the cache, delete only the seven model stores. **Keep** `telegram_messages.json`, `resolved_entities.json`, `reported_events.json` and `source_yield_history.json`: they hold fetched messages, resolved channels, what has been sent to each recipient and the prune evidence.
+- To clear the cache, delete only the model-answer stores (CLAUDE.md lists them). **Keep** `telegram_messages.json`, `resolved_entities.json`, `reported_events.json` and `source_yield_history.json`: they hold fetched messages, resolved channels, what has been sent to each recipient and the prune evidence.
 
 ## Development
 
