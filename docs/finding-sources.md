@@ -84,9 +84,9 @@ Skipping this step is how the GPT bill grows without the digest improving.
 
 ## Cautions
 
-- `export-telegram.ts`, every `expand-sources.ts` command (`similar`, `folders`,
-  `verify`, `resolve`) and a digest run all open `.telegram-session`.
-  **Never run two at once.**
+- These all open `.telegram-session`: every `expand-sources.ts` command
+  (`similar`, `folders`, `verify`, `resolve`), a digest run, and the
+  `export-telegram.ts` export. **Never run two at once.**
 - If a command aborts on `FLOOD_WAIT`, stop — do not rerun it. Unfinished
   candidates are reported as `unattempted`; pick them up another day.
 - Never delete `config.yaml.bak-*`, the only way back from a bad `add`, nor the
