@@ -13,7 +13,7 @@ debug/
 # Experiment arm snapshots (scripts/run-arm.sh)
 eval/
 
-# mjolnir values a public repository may not hold (§ 28)
+# Machine-local values of .claude/mjolnir.yaml, never committed
 .claude/mjolnir.private.yaml
 
 # Claude Code settings are never tracked

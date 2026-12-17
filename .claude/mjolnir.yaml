@@ -124,7 +124,7 @@ context:
     committed: false
 ordering:
   carrier: command
-  command: python3 ~/Projects/mjolnir/plugins/mjolnir/scripts/close_out.py --queue
+  command: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close_out.py" --queue
   record:
     carrier: document
     document: ordering.md
