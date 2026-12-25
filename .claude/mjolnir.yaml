@@ -9,6 +9,12 @@ host:
   - workflow: CI
     mirrors: npm run check
     triggers: pull_request -> main
+  - workflow: Pull request title
+    triggers:
+    - pull_request(opened, edited, synchronize, reopened, ready_for_review) -> *
+  - workflow: Governed documents
+    mirrors: python3 .mjolnir/documents.py
+    triggers: pull_request -> *
   landing:
     method: squash
     delete_branch: host
@@ -141,7 +147,7 @@ environment:
   - HOME
 e2e_register:
   carrier: none
-  absent_reason: 'There is no test suite at all: CI runs formatting, lint and the TypeScript build, against nothing it has to stand up first. So there are no cases for a register to describe.'
+  absent_reason: 'No case drives the CLI end to end: CI runs formatting, lint, the TypeScript build and the quality evals of single steps, against nothing it has to stand up first. So there are no cases for a register to describe.'
   revisit_when: A case lands that drives the CLI end to end against Telegram or OpenAI.
 executed:
   carrier: none
@@ -192,8 +198,8 @@ loop_exempt:
   destination: null
 test_tiers:
   carrier: none
-  absent_reason: No suite exists beyond format, lint and build, so no tier can report nothing and be read as green.
-  revisit_when: The first test suite lands.
+  absent_reason: The one suite, the quality evals under npm test, needs no credentials and no service, so no tier can report nothing and be read as green.
+  revisit_when: A suite lands that needs a credential or a service to run.
 reversals: []
 deploy: []
 release:
@@ -214,7 +220,8 @@ documents:
   - CLAUDE.md
   graph:
   - document: README.md
-    may_name: []
+    may_name:
+    - CLAUDE.md
     derived_from: []
   - document: CLAUDE.md
     may_name: []
