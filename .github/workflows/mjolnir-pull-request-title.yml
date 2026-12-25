@@ -1,0 +1,32 @@
+# mjolnir-generated: pull-request-title
+# edits here are overwritten; remove it with install.py remove
+name: Pull request title
+
+# Refuses a pull request whose title does not open with the work-item reference this
+# project states. The form is read from `host.pull_request_title`, so changing that key
+# changes what this file enforces and nothing here is edited by hand.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+# Nothing is read from the repository and no credential is held: the job reads
+# only the event payload, so it needs neither a checkout nor a token.
+permissions: {}
+
+jobs:
+  pull-request-title:
+    name: Pull request title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hold the title to the form this project states
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          FORM: '^(#[0-9]+) .+$'
+          SAYS: 'one work-item reference, each written ''#<number>'', then a space, then the rest of the title'
+        shell: bash
+        run: |
+          if printf '%s\n' "$TITLE" | grep -Eq -e "$FORM"; then exit 0; fi
+          printf 'this title does not open with %s\n' "$SAYS" >&2
+          printf 'it states: %s\n' "$TITLE" >&2
+          exit 1
