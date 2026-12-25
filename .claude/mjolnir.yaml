@@ -147,7 +147,7 @@ environment:
   - HOME
 e2e_register:
   carrier: none
-  absent_reason: 'No case drives the CLI end to end: CI runs formatting, lint, the TypeScript build and the quality evals of single steps, against nothing it has to stand up first. So there are no cases for a register to describe.'
+  absent_reason: 'No case drives the CLI end to end. The recall eval runs the whole pipeline, but on demand, over a frozen window and with neither the CLI nor Telegram, and CI runs only what it has nothing to stand up for. So there are no cases for a register to describe.'
   revisit_when: A case lands that drives the CLI end to end against Telegram or OpenAI.
 executed:
   carrier: none
@@ -198,8 +198,8 @@ loop_exempt:
   destination: null
 test_tiers:
   carrier: none
-  absent_reason: The one suite, the quality evals under npm test, needs no credentials and no service, so no tier can report nothing and be read as green.
-  revisit_when: A suite lands that needs a credential or a service to run.
+  absent_reason: The suite CI runs, npm test, needs no credential and no service, so it cannot report nothing and be read as green. The model evals need both, are run on demand and gate nothing.
+  revisit_when: A suite that needs a credential or a service is made to gate a change.
 reversals: []
 deploy: []
 release:
