@@ -35,7 +35,7 @@ request shapes each have a home in its layout is a property of that project's
 subject matter, which § 38 leaves in that project's own script.
 
 What is deliberately not held is stated once, with the rule, in
-docs/single-source-of-truth.md#the-documents-against-the-graph-the-forbidden-list-and-their-own-blocks.
+docs/single-source-of-truth/53-the-documents-against-the-graph-the.md#the-documents-against-the-graph-the-forbidden-list-and-their-own-blocks.
 
 Usage:
     documents.py                  hold this project's documents
@@ -256,26 +256,21 @@ def mentioned(text: str, path: str, named_as: str | None = None) -> bool:
     """Whether the text names this document, by its own spelling or by its path.
 
     ⛔ **`named_as` is the project's own spelling and the path is only the
-    default.** ⚠️ **Measured on one of the two implementations this facet was
-    read out of**: it refers to each of its eight role carriers by that
-    carrier's **slug** and never by its filename, so matching on the path alone
-    reported thirty of its declared edges as edges the text had dropped.
+    default.** ⚠️ A project may refer to a role carrier by its **slug** and
+    never by its filename, and matching on the path alone then reports each of
+    those declared edges as one the text dropped.
 
     The rest of this docstring is about the default form.
 
     ⛔ **The boundary is the whole of what makes a bare path usable as an edge**,
     and a plain substring test is wrong in exactly the case it is needed for. ⚠️
-    **Measured against the implementation this property was read out of**: that
-    project carries a root `CLAUDE.md`, a `tech/CLAUDE.md` and a
-    `main_website-CLAUDE.md`, and it recognises the first with three lookbehinds
-    of its own -- `(?<!tech/)`, `(?<!main_website/)`, `(?<!main_website-)`. A
-    substring test reports an edge to the root file from every document that
-    names either of the others.
+    A tree can carry a root file, a file of the same name under a directory and
+    a third whose name ends in that one, and a substring test reports an edge to
+    the root file from every document that names either of the others.
 
-    ⛔ **So the boundary reproduces those patterns and the facet declares no key
-    for them**, which is what makes that project's rules expressible here
-    without a special case: every one of its per-node lookbehinds is a leading
-    path character.
+    ⛔ **So the boundary refuses a leading path character and the facet declares
+    no key for it**: a lookbehind written per document for each of the longer
+    names is then never needed.
 
     ⚠️ **A trailing `.` is admitted on purpose**: a mention at the end of a
     sentence is the commonest form of all, and refusing it would cost far more
@@ -335,6 +330,16 @@ def links(text: str) -> list[tuple[int, str]]:
                 (number, _group(definition, "angled") or _group(definition, "bare"))
             )
     return out
+
+
+def resolved_link(path: str, destination: str) -> tuple[str, str]:
+    target, _hash, fragment = destination.partition("#")
+    target, fragment = unquote(target), unquote(fragment)
+    if not target:
+        return path, fragment
+    if target.startswith("/"):
+        return os.path.normpath(target.lstrip("/") or "."), fragment
+    return os.path.normpath(os.path.join(os.path.dirname(path), target)), fragment
 
 
 def slug(heading: str) -> str:
@@ -752,7 +757,7 @@ def check_every_document_is_reachable(subject: Subject) -> list[str]:
 
     ⛔ Entry points are a **list** rather than one root, because a document
     addressed by name from outside the prose is arrived at without any document
-    naming it -- a role carrier loaded by a harness being the measured case.
+    naming it -- a role carrier loaded by a harness, for one.
     """
     if subject.set_now and not subject.enforced:
         # ⛔ With no edge enforced anywhere there is no graph to walk at all, so
@@ -848,14 +853,7 @@ def check_every_link_resolves(subject: Subject) -> list[str]:
             if not destination or ABSOLUTE.match(destination) \
                     or destination.startswith("//"):
                 continue
-            target, _hash, fragment = destination.partition("#")
-            target, fragment = unquote(target), unquote(fragment)
-            if not target:
-                resolved = path
-            elif target.startswith("/"):
-                resolved = os.path.normpath(target.lstrip("/") or ".")
-            else:
-                resolved = os.path.normpath(os.path.join(os.path.dirname(path), target))
+            resolved, fragment = resolved_link(path, destination)
             where = f"{path}:{number}: links to {destination!r}"
             # ⚠️ A link climbing out of the repository needs no arm of its own:
             # it resolves to a `../` path no index holds, and is reported below.
@@ -935,8 +933,7 @@ def delimiters(line: str) -> int:
     repository's own decision record, on this check's first real run**: a ruling
     whose cell carries `` `high \\| medium \\| low` `` was reported as a row with
     two cells too many, while the document renders exactly as its author wrote
-    it. The implementation this property was read out of counts the raw
-    character and has the same defect.
+    it. Counting the raw character is the defect.
 
     ⚠️ A doubled backslash is a literal backslash, so the pipe after it *is* a
     delimiter -- counted by consuming the escape rather than by looking back one
@@ -1394,7 +1391,7 @@ def rendered_budget_at(root: str, base: str) -> Optional[Block]:
     repository holds this file and the documents and nothing else. A base that
     does not carry the copy states no budget.
     """
-    here = os.path.abspath(__file__)
+    here = os.path.realpath(__file__)
     top = _git(os.path.dirname(here), "rev-parse", "--show-toplevel").stdout.strip()
     if not top:
         raise Unreadable("this copy is not inside a repository, so its base is unread")
